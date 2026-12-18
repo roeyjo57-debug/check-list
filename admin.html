@@ -48,7 +48,12 @@
               <input id="tTitle" type="text" placeholder="משימה חדשה…" required>
               <button>הוספה</button>
             </div>
-            <label class="opt"><input type="checkbox" id="tPhoto"> צריך לצלם לאימות</label>
+            <div class="seg small" id="addStation" style="margin:12px 0 0">
+              <button type="button" data-st="both">שני הברים</button>
+              <button type="button" data-st="inside">בר פנים</button>
+              <button type="button" data-st="outside">בר חוץ</button>
+            </div>
+            <label class="opt"><input type="checkbox" id="tPhoto" checked> צריך לצלם לאימות</label>
             <label class="opt"><input type="checkbox" id="tAll"> להוסיף לכל ימי השבוע</label>
           </form>
           <div id="addErr" class="err"></div>
@@ -85,9 +90,21 @@
             <button class="soft block" id="copyBtn">העתקת הקישור</button>
           </div>
         </div>
+        <div class="card">
+          <h2>מנהלים</h2>
+          <p class="sub" style="font-size:14px;margin-bottom:8px">מי שברשימה יכול להיכנס לדף הזה ולשנות משימות.</p>
+          <div id="adminList"></div>
+          <form id="adminForm" class="add-row">
+            <input id="adminEmail" type="text" inputmode="email" placeholder="כתובת Gmail של מנהל נוסף" required>
+            <button>הוספה</button>
+          </form>
+          <div id="adminErr" class="err"></div>
+        </div>
       </div>
     </section>
   </div>
+
+  <input id="refInput" type="file" accept="image/*" class="hidden">
 
   <nav class="tabbar hidden" id="tabbar">
     <div class="in">
@@ -101,13 +118,14 @@
 
   <script type="module">
     import {
-      configured, sb, DAYS, SHIFTS, shiftNow, fmt, parse, time, day, photoUrl,
-      listTasks, addTask, updateTask, deleteTask, signInGoogle, currentUser, isAdmin,
+      configured, sb, DAYS, SHIFTS, shiftNow, workDate, fmt, parse, time, day, photoUrl,
+      STATIONS, refUrl, shrink, uploadPhoto, rand,
+      listTasks, addTask, updateTask, deleteTask, signInGoogle, currentUser, claimAdmin, listAdmins, addAdmin, removeAdmin,
     } from './db.js';
 
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
     const $ = (id) => document.getElementById(id);
-    const todayIdx = new Date().getDay();
+    const todayIdx = workDate().getDay();
     let selDay = todayIdx;
     let selShift = shiftNow();
     let repShift = shiftNow();
@@ -137,15 +155,16 @@
       const user = await currentUser();
       if (!user) return show('login');
       let ok = false;
-      try { ok = await isAdmin(); } catch {}
+      try { ok = await claimAdmin(); } catch {}
       if (!ok) {
         $('loginErr').textContent = `החשבון ${user.email} אינו מוגדר כמנהל.`;
         return show('login', true);
       }
       $('who').textContent = user.user_metadata?.full_name || user.email;
-      $('repDate').value = fmt(new Date());
+      $('repDate').value = fmt(workDate());
       show('app');
       await loadTasks();
+      loadAdmins();
     }
 
     $('googleBtn').onclick = async () => {
@@ -220,6 +239,43 @@
           body.append(s);
         }
 
+        // באיזה בר: לחיצה מחליפה בין שני הברים / פנים / חוץ
+        const st = document.createElement('button');
+        st.className = 'chip-btn' + (t.station && t.station !== 'both' ? ' on' : '');
+        st.textContent = STATIONS[t.station || 'both'];
+        st.onclick = async () => {
+          const next = { both: 'inside', inside: 'outside', outside: 'both' }[t.station || 'both'];
+          Object.assign(t, await updateTask(t.id, { station: next }));
+          renderTasks();
+        };
+        body.append(st);
+
+        if (t.refs && t.refs.length) {
+          const refs = document.createElement('div');
+          refs.className = 'refs';
+          for (const r of t.refs) {
+            const img = document.createElement('img');
+            img.src = refUrl(r);
+            img.alt = 'דוגמה';
+            img.title = 'לחיצה ארוכה להסרה';
+            img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
+            img.oncontextmenu = async (e) => {
+              e.preventDefault();
+              Object.assign(t, await updateTask(t.id, { refs: t.refs.filter((x) => x !== r) }));
+              renderTasks();
+              toast('התמונה הוסרה');
+            };
+            refs.append(img);
+          }
+          body.append(refs);
+        }
+
+        const pic = document.createElement('button');
+        pic.className = 'icon-btn';
+        pic.textContent = '🖼️';
+        pic.title = 'הוספת תמונת דוגמה';
+        pic.onclick = () => { refTask = t; $('refInput').value = ''; $('refInput').click(); };
+
         const cam = document.createElement('button');
         cam.className = 'icon-btn cam' + (t.photo ? ' on' : '');
         cam.textContent = '📷';
@@ -249,10 +305,33 @@
           }
           renderTasks();
         };
-        row.append(body, cam, del);
+        row.append(body, pic, cam, del);
         box.append(row);
       }
     }
+
+    // תמונת דוגמה למשימה
+    let refTask = null;
+    $('refInput').onchange = async () => {
+      const file = $('refInput').files[0];
+      if (!file || !refTask) return;
+      const t = refTask;
+      refTask = null;
+      toast('מעלה תמונה…');
+      try {
+        const path = await uploadPhoto(`refs/${t.id}-${rand()}.jpg`, await shrink(file));
+        Object.assign(t, await updateTask(t.id, { refs: [...(t.refs || []), path] }));
+        renderTasks();
+        toast('התמונה נוספה');
+      } catch {
+        toast('ההעלאה נכשלה');
+      }
+    };
+
+    let addSt = 'both';
+    const paintAddSt = () => document.querySelectorAll('#addStation button').forEach((b) => b.classList.toggle('on', b.dataset.st === addSt));
+    document.querySelectorAll('#addStation button').forEach((b) => (b.onclick = () => { addSt = b.dataset.st; paintAddSt(); }));
+    paintAddSt();
 
     $('addForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -263,10 +342,11 @@
           title,
           days: $('tAll').checked ? [0, 1, 2, 3, 4, 5, 6] : [selDay],
           shift: selShift,
+          station: addSt,
           photo: $('tPhoto').checked,
         });
         tasks.push(t);
-        $('addForm').reset();
+        $('tTitle').value = '';
         $('addErr').textContent = '';
         renderTasks();
         $('tTitle').focus();
@@ -304,7 +384,8 @@
         const meta = document.createElement('div');
         meta.className = 'sub';
         meta.style.fontSize = '13.5px';
-        meta.textContent = t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
+        const where = t.station && t.station !== 'both' ? ` · ${STATIONS[t.station]}` : '';
+        meta.textContent = (t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע') + where;
         body.append(title, meta);
         row.append(st, body);
         if (t.done && t.done.photo_path) {
@@ -334,6 +415,48 @@
         toast('הקישור הועתק');
       } catch {
         toast('לא הצלחנו להעתיק');
+      }
+    };
+
+    // ---- מנהלים ----
+    async function loadAdmins() {
+      const box = $('adminList');
+      box.innerHTML = '';
+      const me = (await currentUser())?.email;
+      for (const a of await listAdmins()) {
+        const row = document.createElement('div');
+        row.className = 'mrow';
+        const body = document.createElement('div');
+        body.className = 'body';
+        body.style.direction = 'ltr';
+        body.style.textAlign = 'right';
+        body.textContent = a.email + (a.email === me ? ' (את/ה)' : '');
+        row.append(body);
+        if (a.email !== me) {
+          const del = document.createElement('button');
+          del.className = 'icon-btn';
+          del.textContent = '✕';
+          del.onclick = async () => {
+            if (!del.classList.contains('sure')) { del.classList.add('sure'); return setTimeout(() => del.classList.remove('sure'), 2500); }
+            await removeAdmin(a.email);
+            loadAdmins();
+          };
+          row.append(del);
+        }
+        box.append(row);
+      }
+    }
+    $('adminForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const email = $('adminEmail').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return ($('adminErr').textContent = 'כתובת לא תקינה');
+      try {
+        await addAdmin(email);
+        $('adminEmail').value = '';
+        $('adminErr').textContent = '';
+        loadAdmins();
+      } catch {
+        $('adminErr').textContent = 'ההוספה נכשלה';
       }
     };
 
