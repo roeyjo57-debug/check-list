@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ניהול משימות | בר</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap wide">
+    <section id="login" class="card hidden" style="max-width:420px;margin:40px auto">
+      <h2>כניסת מנהל</h2>
+      <form id="loginForm" class="row">
+        <input id="pin" class="grow" type="password" inputmode="numeric" placeholder="קוד מנהל" required>
+        <button>כניסה</button>
+      </form>
+      <div id="loginErr" class="err"></div>
+    </section>
+
+    <section id="app" class="hidden">
+      <header class="row">
+        <div class="grow">
+          <h1>ניהול משימות הבר</h1>
+          <div class="sub">קישור לעובדים: <a id="workerLink" class="sub" href="/"></a></div>
+        </div>
+        <button class="ghost" id="logout">יציאה</button>
+      </header>
+
+      <div class="tabs">
+        <button data-tab="report" class="on">מה בוצע</button>
+        <button data-tab="week">משימות לפי ימים</button>
+      </div>
+
+      <!-- דוח יומי -->
+      <div id="tab-report">
+        <div class="card row">
+          <button class="ghost" id="prev">→</button>
+          <input type="date" id="repDate" class="grow">
+          <button class="ghost" id="next">←</button>
+        </div>
+        <div class="card">
+          <h2 id="repTitle"></h2>
+          <div id="report"></div>
+        </div>
+      </div>
+
+      <!-- ניהול משימות -->
+      <div id="tab-week" class="hidden">
+        <div class="card">
+          <h2>הוספת משימה</h2>
+          <form id="addForm">
+            <input id="tTitle" type="text" placeholder="שם המשימה, לדוגמה: ניקוי מקרר בירות" required>
+            <div class="opt">
+              <label><input type="radio" name="kind" value="weekly" checked> חוזרת בימים קבועים</label>
+              <label><input type="radio" name="kind" value="once"> חד-פעמית בתאריך</label>
+            </div>
+            <div id="addDays" class="days" style="margin-top:10px"></div>
+            <input id="tDate" type="date" class="hidden" style="margin-top:10px">
+            <label class="opt"><input type="checkbox" id="tPhoto"> לדרוש צילום לאימות</label>
+            <div style="margin-top:12px"><button>הוספה</button></div>
+            <div id="addErr" class="err"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>משימות קבועות: סמנו באיזה יום כל משימה</h2>
+          <div class="scroll">
+            <table class="week" id="weekTable"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>משימות חד-פעמיות</h2>
+          <div id="onceList"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="lightbox" class="lightbox hidden"><img alt=""></div>
+
+  <script>
+    const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+    const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+    const $ = (id) => document.getElementById(id);
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const parse = (s) => new Date(s + 'T12:00:00');
+    let pin = sessionStorage.getItem('pin') || '';
+    let tasks = [];
+
+    $('workerLink').textContent = location.origin + '/';
+
+    async function api(method, url, body) {
+      const r = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': pin },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (r.status === 401) { logout(); throw new Error('pin'); }
+      if (!r.ok) throw new Error((await r.json()).error);
+      return r.json();
+    }
+
+    // ---- כניסה ----
+    async function start() {
+      if (pin) {
+        try {
+          await api('GET', '/api/admin/check');
+          $('login').classList.add('hidden');
+          $('app').classList.remove('hidden');
+          $('repDate').value = fmt(new Date());
+          await loadTasks();
+          loadReport();
+          return;
+        } catch {}
+      }
+      $('login').classList.remove('hidden');
+      $('app').classList.add('hidden');
+    }
+    $('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      pin = $('pin').value;
+      sessionStorage.setItem('pin', pin);
+      await start();
+      $('loginErr').textContent = $('app').classList.contains('hidden') ? 'קוד שגוי' : '';
+    };
+    function logout() {
+      pin = '';
+      sessionStorage.removeItem('pin');
+      $('login').classList.remove('hidden');
+      $('app').classList.add('hidden');
+    }
+    $('logout').onclick = logout;
+
+    // ---- לשוניות ----
+    document.querySelectorAll('.tabs button').forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+        $('tab-report').classList.toggle('hidden', b.dataset.tab !== 'report');
+        $('tab-week').classList.toggle('hidden', b.dataset.tab !== 'week');
+        if (b.dataset.tab === 'report') loadReport();
+      };
+    });
+
+    // ---- דוח ----
+    const shift = (n) => { const d = parse($('repDate').value); d.setDate(d.getDate() + n); $('repDate').value = fmt(d); loadReport(); };
+    $('prev').onclick = () => shift(-1);
+    $('next').onclick = () => shift(1);
+    $('repDate').onchange = loadReport;
+
+    async function loadReport() {
+      const date = $('repDate').value;
+      const { tasks: rep } = await api('GET', `/api/admin/report?date=${date}`);
+      const d = parse(date);
+      const n = rep.filter((t) => t.done).length;
+      $('repTitle').textContent = `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}: ${n} מתוך ${rep.length} בוצעו`;
+      const box = $('report');
+      box.innerHTML = rep.length ? '' : '<div class="empty">אין משימות ליום הזה</div>';
+      for (const t of rep) {
+        const row = document.createElement('div');
+        row.className = 'rep';
+        const st = document.createElement('div');
+        st.className = 'st';
+        st.textContent = t.done ? '✅' : '⬜';
+        const info = document.createElement('div');
+        info.style.flex = '1';
+        const title = document.createElement('div');
+        title.style.fontWeight = '600';
+        title.textContent = t.title;
+        const meta = document.createElement('div');
+        meta.className = 'sub';
+        meta.textContent = t.done
+          ? `${t.done.by} · ${new Date(t.done.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
+          : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
+        info.append(title, meta);
+        row.append(st, info);
+        if (t.done && t.done.photo) {
+          const img = document.createElement('img');
+          img.src = '/photos/' + t.done.photo;
+          img.alt = 'צילום אימות';
+          img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
+          row.append(img);
+        }
+        box.append(row);
+      }
+    }
+    $('lightbox').onclick = () => $('lightbox').classList.add('hidden');
+
+    // ---- משימות ----
+    $('addDays').innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}">${d}</label>`).join('');
+    document.querySelectorAll('input[name=kind]').forEach((r) => (r.onchange = () => {
+      const once = document.querySelector('input[name=kind]:checked').value === 'once';
+      $('addDays').classList.toggle('hidden', once);
+      $('tDate').classList.toggle('hidden', !once);
+    }));
+
+    $('addForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const once = document.querySelector('input[name=kind]:checked').value === 'once';
+      const days = [...$('addDays').querySelectorAll('input:checked')].map((x) => Number(x.value));
+      const date = $('tDate').value;
+      if (!once && !days.length) return ($('addErr').textContent = 'בחרו לפחות יום אחד');
+      if (once && !date) return ($('addErr').textContent = 'בחרו תאריך');
+      $('addErr').textContent = '';
+      await api('POST', '/api/admin/tasks', {
+        title: $('tTitle').value, days: once ? [] : days, date: once ? date : null, photo: $('tPhoto').checked,
+      });
+      $('addForm').reset();
+      $('addDays').classList.remove('hidden');
+      $('tDate').classList.add('hidden');
+      loadTasks();
+    };
+
+    async function loadTasks() {
+      tasks = (await api('GET', '/api/admin/tasks')).tasks;
+      renderWeek();
+      renderOnce();
+    }
+
+    async function update(t, patch) {
+      Object.assign(t, (await api('PUT', `/api/admin/tasks/${t.id}`, patch)).task);
+    }
+    async function remove(t) {
+      await api('DELETE', `/api/admin/tasks/${t.id}`);
+      loadTasks();
+    }
+
+    function delButton(t, label = 'מחיקה') {
+      // לחיצה ראשונה מבקשת אישור, שנייה מוחקת
+      const del = document.createElement('button');
+      del.className = 'danger';
+      del.style.padding = '6px 10px';
+      del.textContent = label;
+      del.title = 'מחיקה';
+      del.onclick = () => {
+        if (del.dataset.sure) return remove(t);
+        del.dataset.sure = '1';
+        del.textContent = label === 'מחיקה' ? 'בטוח?' : '?';
+        setTimeout(() => { delete del.dataset.sure; del.textContent = label; }, 3000);
+      };
+      return del;
+    }
+
+    function renderWeek() {
+      const table = $('weekTable');
+      const weekly = tasks.filter((t) => !t.date);
+      table.innerHTML = `<tr><th>משימה</th>${SHORT.map((s) => `<th>${s}</th>`).join('')}<th>📷</th><th></th></tr>`;
+      if (!weekly.length) table.innerHTML += '<tr><td colspan="10" class="empty">עדיין אין משימות קבועות</td></tr>';
+      for (const t of weekly) {
+        const tr = document.createElement('tr');
+        const name = document.createElement('td');
+        name.textContent = t.title;
+        tr.append(name);
+        DAYS.forEach((_, i) => {
+          const td = document.createElement('td');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = t.days.includes(i);
+          cb.title = DAYS[i];
+          cb.onchange = () => update(t, { days: cb.checked ? [...t.days, i] : t.days.filter((d) => d !== i) });
+          td.append(cb);
+          tr.append(td);
+        });
+        const ph = document.createElement('td');
+        const pcb = document.createElement('input');
+        pcb.type = 'checkbox';
+        pcb.checked = t.photo;
+        pcb.title = 'דורש צילום';
+        pcb.onchange = () => update(t, { photo: pcb.checked });
+        ph.append(pcb);
+        const del = document.createElement('td');
+        del.append(delButton(t, '✕'));
+        tr.append(ph, del);
+        table.append(tr);
+      }
+    }
+
+    function renderOnce() {
+      const box = $('onceList');
+      const once = tasks.filter((t) => t.date).sort((a, b) => a.date.localeCompare(b.date));
+      box.innerHTML = once.length ? '' : '<div class="sub">אין משימות חד-פעמיות</div>';
+      for (const t of once) {
+        const row = document.createElement('div');
+        row.className = 'trow';
+        const info = document.createElement('div');
+        info.className = 'grow';
+        const d = parse(t.date);
+        info.textContent = t.title;
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}${t.photo ? ' · 📷' : ''}`;
+        info.append(chip);
+        row.append(info, delButton(t));
+        box.append(row);
+      }
+    }
+
+    start();
+  </script>
+</body>
+</html>

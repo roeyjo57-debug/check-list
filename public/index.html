@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>משימות היום | בר</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <!-- שלב 1: שם העובד (נשמר במכשיר) -->
+    <section id="who" class="card hidden">
+      <h2>מה השם שלך?</h2>
+      <form id="whoForm" class="row">
+        <input id="name" class="grow" type="text" placeholder="לדוגמה: דנה" autocomplete="name" required>
+        <button>המשך</button>
+      </form>
+    </section>
+
+    <!-- שלב 2: הרשימה -->
+    <section id="main" class="hidden">
+      <header>
+        <h1 id="hello">משימות היום</h1>
+        <div class="sub"><span id="today"></span> · <a href="#" id="switch" class="sub">לא אני</a></div>
+        <div class="progress"><div id="bar"></div></div>
+        <div class="sub" id="count" style="margin-top:6px"></div>
+      </header>
+      <div id="list"></div>
+      <div id="err" class="err"></div>
+    </section>
+  </div>
+
+  <input id="camera" type="file" accept="image/*" capture="environment" class="hidden">
+
+  <script>
+    const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+    const $ = (id) => document.getElementById(id);
+    const pad = (n) => String(n).padStart(2, '0');
+    const d = new Date();
+    const DATE = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let tasks = [];
+    let pendingTask = null;
+
+    $('today').textContent = `יום ${DAYS[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`;
+
+    function start() {
+      const name = localStorage.getItem('barName');
+      $('who').classList.toggle('hidden', !!name);
+      $('main').classList.toggle('hidden', !name);
+      if (name) {
+        $('hello').textContent = `היי ${name}, משימות היום`;
+        load();
+      } else $('name').focus();
+    }
+
+    $('whoForm').onsubmit = (e) => {
+      e.preventDefault();
+      localStorage.setItem('barName', $('name').value.trim());
+      start();
+    };
+    $('switch').onclick = (e) => {
+      e.preventDefault();
+      localStorage.removeItem('barName');
+      start();
+    };
+
+    async function load() {
+      try {
+        const r = await fetch(`/api/day?date=${DATE}`);
+        tasks = (await r.json()).tasks;
+        render();
+      } catch {
+        $('err').textContent = 'אין חיבור לשרת. נסו לרענן.';
+      }
+    }
+
+    const time = (iso) => new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+
+    function render() {
+      const list = $('list');
+      list.innerHTML = '';
+      if (!tasks.length) {
+        list.innerHTML = '<div class="card empty">אין משימות להיום 🎉</div>';
+      }
+      for (const t of tasks) {
+        const el = document.createElement('div');
+        el.className = 'card task' + (t.done ? ' done' : '');
+
+        const check = document.createElement('button');
+        check.className = 'check';
+        check.textContent = t.done ? '✓' : '';
+        check.setAttribute('aria-label', t.title);
+        check.onclick = () => (t.done ? null : tap(t));
+
+        const body = document.createElement('div');
+        body.className = 'grow';
+        body.style.flex = '1';
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.textContent = t.title;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        if (t.done) {
+          meta.textContent = `בוצע ע"י ${t.done.by} ב-${time(t.done.at)} · `;
+          const undo = document.createElement('a');
+          undo.href = '#';
+          undo.className = 'sub';
+          undo.textContent = 'ביטול';
+          undo.onclick = (e) => { e.preventDefault(); uncomplete(t); };
+          meta.append(undo);
+        } else if (t.photo) {
+          meta.innerHTML = '<span class="cam">📷 נדרש צילום</span>';
+        }
+        body.append(title, meta);
+        body.onclick = () => (t.done ? null : tap(t));
+
+        el.append(check, body);
+        if (t.done && t.done.photo) {
+          const img = document.createElement('img');
+          img.className = 'thumb';
+          img.src = '/photos/' + t.done.photo;
+          img.alt = '';
+          el.append(img);
+        }
+        list.append(el);
+      }
+      const n = tasks.filter((t) => t.done).length;
+      $('bar').style.width = tasks.length ? (100 * n) / tasks.length + '%' : '0';
+      $('count').textContent = tasks.length ? `${n} מתוך ${tasks.length} בוצעו` : '';
+      if (tasks.length && n === tasks.length) {
+        const ok = document.createElement('div');
+        ok.className = 'all-done';
+        ok.textContent = 'כל הכבוד! הכול בוצע ✅';
+        list.append(ok);
+      }
+    }
+
+    function tap(t) {
+      if (t.photo) {
+        pendingTask = t;
+        $('camera').value = '';
+        $('camera').click();
+      } else complete(t, null);
+    }
+
+    $('camera').onchange = async () => {
+      const file = $('camera').files[0];
+      if (!file || !pendingTask) return;
+      const t = pendingTask;
+      pendingTask = null;
+      try {
+        complete(t, await shrink(file));
+      } catch {
+        $('err').textContent = 'לא הצלחנו לקרוא את התמונה. נסו שוב.';
+      }
+    };
+
+    // מקטינים את התמונה לפני שליחה כדי שתעלה מהר גם ברשת חלשה
+    function shrink(file, max = 1280) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const s = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * s);
+          c.height = Math.round(img.height * s);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(img.src);
+          resolve(c.toDataURL('image/jpeg', 0.75));
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    async function complete(t, photo) {
+      $('err').textContent = photo ? 'מעלה תמונה…' : '';
+      try {
+        const r = await fetch('/api/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: DATE, taskId: t.id, by: localStorage.getItem('barName'), photo }),
+        });
+        if (!r.ok) throw new Error();
+        t.done = (await r.json()).done;
+        $('err').textContent = '';
+        render();
+      } catch {
+        $('err').textContent = 'השמירה נכשלה. בדקו חיבור ונסו שוב.';
+      }
+    }
+
+    async function uncomplete(t) {
+      await fetch('/api/uncomplete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: DATE, taskId: t.id }),
+      });
+      t.done = null;
+      render();
+    }
+
+    // רענון אוטומטי כדי לראות מה עמיתים סימנו
+    setInterval(() => { if (!document.hidden && localStorage.getItem('barName')) load(); }, 30000);
+    start();
+  </script>
+</body>
+</html>
