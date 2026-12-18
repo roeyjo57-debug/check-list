@@ -40,6 +40,11 @@
           <button data-shift="open">☀️ פתיחה</button>
           <button data-shift="close">🌙 סגירה</button>
         </div>
+        <div class="seg small" id="viewStation">
+          <button data-st="">כל הברים</button>
+          <button data-st="inside">בר פנים</button>
+          <button data-st="outside">בר חוץ</button>
+        </div>
         <div class="card">
           <h2 id="tasksTitle"></h2>
           <div id="taskList"></div>
@@ -217,9 +222,10 @@
     }
 
     function renderTasks() {
-      $('tasksTitle').textContent = `יום ${DAYS[selDay]} · ${SHIFTS[selShift]}`;
+      $('tasksTitle').textContent = `יום ${DAYS[selDay]} · ${SHIFTS[selShift]}${viewSt ? ' · ' + STATIONS[viewSt] : ''}`;
       const box = $('taskList');
-      const list = tasks.filter((t) => !t.date && t.days.includes(selDay) && (t.shift || 'open') === selShift);
+      const list = tasks.filter((t) => !t.date && t.days.includes(selDay) && (t.shift || 'open') === selShift
+        && (!viewSt || (t.station || 'both') === 'both' || t.station === viewSt));
       box.innerHTML = list.length ? '' : '<div class="empty" style="padding:12px 0">עדיין אין משימות. הוסיפו למטה 👇</div>';
       for (const t of list) {
         const row = document.createElement('div');
@@ -286,24 +292,36 @@
           toast(t.photo ? 'נדרש צילום' : 'בלי צילום');
         };
 
-        // הסרה מהיום הזה; אם לא נשארו ימים, המשימה נמחקת
+        // מחיקה: משימה של יום אחד נמחקת; משימה של כמה ימים שואלת אם רק מהיום הזה או מכולם
         const del = document.createElement('button');
         del.className = 'icon-btn';
         del.textContent = '✕';
-        del.title = 'הסרה מהיום הזה';
+        del.title = 'מחיקה';
         del.onclick = async () => {
-          if (!del.classList.contains('sure')) {
-            del.classList.add('sure');
-            setTimeout(() => del.classList.remove('sure'), 2500);
-            return;
-          }
           const rest = t.days.filter((d) => d !== selDay);
-          if (rest.length) Object.assign(t, await updateTask(t.id, { days: rest }));
-          else {
+          if (!rest.length) {
+            if (!del.classList.contains('sure')) {
+              del.classList.add('sure');
+              setTimeout(() => del.classList.remove('sure'), 2500);
+              return;
+            }
             await deleteTask(t.id);
             tasks = tasks.filter((x) => x !== t);
+            return renderTasks();
           }
-          renderTasks();
+          if (row.querySelector('.del-choice')) return row.querySelector('.del-choice').remove();
+          const choice = document.createElement('div');
+          choice.className = 'del-choice';
+          const one = document.createElement('button');
+          one.className = 'soft';
+          one.textContent = `רק מיום ${DAYS[selDay]}`;
+          one.onclick = async () => { Object.assign(t, await updateTask(t.id, { days: rest })); renderTasks(); };
+          const all = document.createElement('button');
+          all.className = 'danger-btn';
+          all.textContent = 'מכל הימים';
+          all.onclick = async () => { await deleteTask(t.id); tasks = tasks.filter((x) => x !== t); renderTasks(); };
+          choice.append(one, all);
+          row.append(choice);
         };
         row.append(body, pic, cam, del);
         box.append(row);
@@ -327,6 +345,18 @@
         toast('ההעלאה נכשלה');
       }
     };
+
+    // סינון לפי בר בתצוגת המנהל; משימה חדשה נוספת לבר שנבחר
+    let viewSt = '';
+    const paintViewSt = () => document.querySelectorAll('#viewStation button').forEach((b) => b.classList.toggle('on', b.dataset.st === viewSt));
+    document.querySelectorAll('#viewStation button').forEach((b) => (b.onclick = () => {
+      viewSt = b.dataset.st;
+      addSt = viewSt || 'both';
+      paintViewSt();
+      paintAddSt();
+      renderTasks();
+    }));
+    paintViewSt();
 
     let addSt = 'both';
     const paintAddSt = () => document.querySelectorAll('#addStation button').forEach((b) => b.classList.toggle('on', b.dataset.st === addSt));

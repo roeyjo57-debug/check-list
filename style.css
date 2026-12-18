@@ -193,3 +193,7 @@ button:disabled { opacity: 0.5; }
 }
 .chip-btn.on { background: var(--accent-soft); color: var(--accent); }
 .mrow .refs img { width: 40px; height: 40px; border-radius: 10px; }
+.mrow { flex-wrap: wrap; }
+.del-choice { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.del-choice button { font-size: 15px; padding: 10px; }
+.danger-btn { background: var(--bad); color: #fff; }
