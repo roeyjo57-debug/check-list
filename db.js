@@ -1,6 +1,6 @@
 // שכבת הנתונים המשותפת לדף העובד ולדף המנהל.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=4';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=5';
 
 export const configured = !SUPABASE_URL.startsWith('PASTE');
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -28,6 +28,10 @@ function check({ data, error }) {
   return data;
 }
 
+// סדר תצוגה: משימות של כל יום קודם, אחר כך השבועיות, ובתוך כל קבוצה לפי סדר ההוספה
+const isDaily = (t) => (t.days || []).length === 7;
+export const byOrder = (a, b) => isDaily(b) - isDaily(a) || a.created_at.localeCompare(b.created_at);
+
 // משימות של תאריך מסוים (ואופציונלית משמרת ובר), כל אחת עם הסימון שלה (אם יש)
 export async function day(date, shift, station) {
   const [tasks, done] = await Promise.all([
@@ -40,7 +44,7 @@ export async function day(date, shift, station) {
     .filter((t) => byTask[t.id] || (t.active && (t.date ? t.date === date : (t.days || []).includes(wd))))
     .filter((t) => !shift || (t.shift || 'open') === shift)
     .filter((t) => !station || !t.station || t.station === 'both' || t.station === station)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .sort(byOrder)
     .map((t) => ({ ...t, done: byTask[t.id] || null }));
 }
 
@@ -99,7 +103,7 @@ export const addAdmin = async (email) => check(await sb.from('admins').insert({ 
 export const removeAdmin = async (email) => check(await sb.from('admins').delete().eq('email', email));
 
 export const listTasks = async () =>
-  check(await sb.from('tasks').select('*')).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  check(await sb.from('tasks').select('*')).sort(byOrder);
 export const addTask = async (t) => check(await sb.from('tasks').insert(t).select().single());
 export const updateTask = async (id, patch) => check(await sb.from('tasks').update(patch).eq('id', id).select().single());
 export const deleteTask = async (id) => check(await sb.from('tasks').delete().eq('id', id));

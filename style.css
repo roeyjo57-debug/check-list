@@ -169,7 +169,7 @@ button:disabled { opacity: 0.5; }
 .lightbox { position: fixed; inset: 0; background: rgba(20, 14, 10, 0.88); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: 16px; }
 .toast {
-  position: fixed; bottom: calc(100px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: calc(160px + env(safe-area-inset-bottom)); left: 50%; pointer-events: none; transform: translateX(-50%);
   background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 15px; z-index: 20;
 }
 .icon-btn.cam:not(.on) { filter: grayscale(1); opacity: 0.45; }
@@ -197,3 +197,47 @@ button:disabled { opacity: 0.5; }
 .del-choice { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .del-choice button { font-size: 15px; padding: 10px; }
 .danger-btn { background: var(--bad); color: #fff; }
+
+/* חלון תחתון (פרטי משימה / עריכה) */
+.sheet-bg {
+  position: fixed; inset: 0; background: rgba(30, 20, 12, 0.45); z-index: 30;
+  display: flex; align-items: flex-end; justify-content: center; animation: fade 0.2s;
+}
+.sheet {
+  background: var(--card); width: 100%; max-width: 520px; max-height: 92dvh; overflow-y: auto;
+  border-radius: 26px 26px 0 0; padding: 10px 20px calc(20px + env(safe-area-inset-bottom));
+  animation: up 0.25s ease-out;
+}
+.sheet .grip { width: 44px; height: 5px; border-radius: 9px; background: var(--line); margin: 0 auto 14px; }
+.sheet h3 { font-size: 20px; font-weight: 600; line-height: 1.35; margin-bottom: 10px; }
+.sheet .details { white-space: pre-wrap; font-size: 16.5px; line-height: 1.6; background: #faf6f1; border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
+.sheet .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.sheet .gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; cursor: zoom-in; }
+.sheet .label { font-size: 13.5px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+.sheet .actions { display: grid; gap: 10px; margin-top: 16px; }
+.sheet textarea {
+  width: 100%; min-height: 110px; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 14px;
+  border: 1.5px solid var(--line); background: #fffdfb; color: var(--ink); resize: vertical; outline: none; line-height: 1.5;
+}
+.sheet textarea:focus { border-color: var(--accent); }
+.pick-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.pick-days button { padding: 10px 0; font-size: 15px; background: #f4eee7; color: var(--ink); border-radius: 12px; }
+.pick-days button.on { background: var(--accent); color: #fff; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); margin-top: 12px; }
+.switch { width: 52px; height: 32px; border-radius: 99px; background: #e4dbd0; position: relative; padding: 0; flex: none; }
+.switch::after { content: ''; position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: var(--shadow); transition: right 0.2s; }
+.switch.on { background: var(--ok); }
+.switch.on::after { right: 23px; }
+.edit-refs { display: flex; gap: 8px; flex-wrap: wrap; }
+.edit-refs .ref { position: relative; }
+.edit-refs img { width: 72px; height: 72px; object-fit: cover; border-radius: 14px; }
+.edit-refs .x { position: absolute; top: -6px; left: -6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; }
+.edit-refs .add { width: 72px; height: 72px; border-radius: 14px; background: #f4eee7; color: var(--muted); font-size: 26px; padding: 0; }
+.hint { font-size: 12.5px; color: var(--muted); }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: #f4eee7; color: var(--muted); }
+.badge.hot { background: var(--accent-soft); color: var(--accent); }
+.fab { position: fixed; bottom: calc(84px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 5; box-shadow: 0 6px 18px rgba(200, 105, 58, 0.35); border-radius: 999px; padding: 14px 26px; }
+.task .chev { color: #cbbfb3; font-size: 20px; flex: none; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }

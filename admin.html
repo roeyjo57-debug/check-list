@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div class="wrap">
@@ -48,22 +48,11 @@
         </div>
         <div class="card">
           <h2 id="tasksTitle"></h2>
+          <p class="hint" style="margin:-6px 0 10px">לחיצה על משימה פותחת אותה לעריכה</p>
           <div id="taskList"></div>
-          <form id="addForm">
-            <div class="add-row">
-              <input id="tTitle" type="text" placeholder="משימה חדשה…" required>
-              <button>הוספה</button>
-            </div>
-            <div class="seg small" id="addStation" style="margin:12px 0 0">
-              <button type="button" data-st="both">שני הברים</button>
-              <button type="button" data-st="inside">בר פנים</button>
-              <button type="button" data-st="outside">בר חוץ</button>
-            </div>
-            <label class="opt"><input type="checkbox" id="tPhoto" checked> צריך לצלם לאימות</label>
-            <label class="opt"><input type="checkbox" id="tAll"> להוסיף לכל ימי השבוע</label>
-          </form>
-          <div id="addErr" class="err"></div>
         </div>
+        <div style="height:70px"></div>
+        <button class="fab" id="newTask">＋ משימה חדשה</button>
       </div>
 
       <!-- לשונית: מה בוצע -->
@@ -110,7 +99,6 @@
     </section>
   </div>
 
-  <input id="refInput" type="file" accept="image/*" class="hidden">
 
   <nav class="tabbar hidden" id="tabbar">
     <div class="in">
@@ -125,9 +113,9 @@
   <script type="module">
     import {
       configured, sb, DAYS, SHIFTS, shiftNow, workDate, fmt, parse, time, day, photoUrl,
-      STATIONS, refUrl, shrink, uploadPhoto, rand,
+      STATIONS, refUrl, shrink, uploadPhoto, rand, byOrder,
       listTasks, addTask, updateTask, deleteTask, currentUser, claimAdmin, listAdmins, addAdmin, removeAdmin,
-    } from './db.js?v=4';
+    } from './db.js?v=5';
 
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
     const $ = (id) => document.getElementById(id);
@@ -204,7 +192,9 @@
       paint();
     }
 
-    // ---- משימות לפי יום ומשמרת ----
+    // ---- משימות לפי יום, משמרת ובר ----
+    let viewSt = '';
+
     function paintDays() {
       $('daysBar').innerHTML = '';
       SHORT.forEach((s, i) => {
@@ -216,6 +206,9 @@
       });
     }
     seg('taskShift', () => selShift, (s) => { selShift = s; renderTasks(); });
+    const paintViewSt = () => document.querySelectorAll('#viewStation button').forEach((b) => b.classList.toggle('on', b.dataset.st === viewSt));
+    document.querySelectorAll('#viewStation button').forEach((b) => (b.onclick = () => { viewSt = b.dataset.st; paintViewSt(); renderTasks(); }));
+    paintViewSt();
 
     async function loadTasks() {
       tasks = await listTasks();
@@ -223,169 +216,265 @@
       renderTasks();
     }
 
+    const daysText = (days) =>
+      days.length === 7 ? 'כל יום' : days.length ? days.map((d) => SHORT[d]).join(' ') : 'אין ימים';
+
     function renderTasks() {
       $('tasksTitle').textContent = `יום ${DAYS[selDay]} · ${SHIFTS[selShift]}${viewSt ? ' · ' + STATIONS[viewSt] : ''}`;
       const box = $('taskList');
-      const list = tasks.filter((t) => !t.date && t.days.includes(selDay) && (t.shift || 'open') === selShift
-        && (!viewSt || (t.station || 'both') === 'both' || t.station === viewSt));
-      box.innerHTML = list.length ? '' : '<div class="empty" style="padding:12px 0">עדיין אין משימות. הוסיפו למטה 👇</div>';
+      const list = tasks
+        .filter((t) => !t.date && t.days.includes(selDay) && (t.shift || 'open') === selShift)
+        .filter((t) => !viewSt || (t.station || 'both') === 'both' || t.station === viewSt)
+        .sort(byOrder);
+      box.innerHTML = list.length ? '' : '<div class="empty" style="padding:12px 0">אין משימות. לוחצים על "משימה חדשה" 👇</div>';
       for (const t of list) {
         const row = document.createElement('div');
         row.className = 'mrow';
+        row.style.cursor = 'pointer';
+        row.onclick = () => editTask(t);
         const body = document.createElement('div');
         body.className = 'body';
         const title = document.createElement('div');
         title.className = 'title';
         title.textContent = t.title;
-        body.append(title);
-        const others = t.days.filter((d) => d !== selDay);
-        if (others.length) {
-          const s = document.createElement('div');
-          s.className = 'sub';
-          s.style.fontSize = '13px';
-          s.textContent = others.length === 6 ? 'כל יום' : 'גם ב: ' + others.map((d) => SHORT[d]).join(' ');
-          body.append(s);
-        }
-
-        // באיזה בר: לחיצה מחליפה בין שני הברים / פנים / חוץ
-        const st = document.createElement('button');
-        st.className = 'chip-btn' + (t.station && t.station !== 'both' ? ' on' : '');
-        st.textContent = STATIONS[t.station || 'both'];
-        st.onclick = async () => {
-          const next = { both: 'inside', inside: 'outside', outside: 'both' }[t.station || 'both'];
-          Object.assign(t, await updateTask(t.id, { station: next }));
-          renderTasks();
+        const badges = document.createElement('div');
+        badges.className = 'badges';
+        const add = (text, hot) => {
+          const b = document.createElement('span');
+          b.className = 'badge' + (hot ? ' hot' : '');
+          b.textContent = text;
+          badges.append(b);
         };
-        body.append(st);
-
-        if (t.refs && t.refs.length) {
-          const refs = document.createElement('div');
-          refs.className = 'refs';
-          for (const r of t.refs) {
-            const img = document.createElement('img');
-            img.src = refUrl(r);
-            img.alt = 'דוגמה';
-            img.title = 'לחיצה ארוכה להסרה';
-            img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
-            img.oncontextmenu = async (e) => {
-              e.preventDefault();
-              Object.assign(t, await updateTask(t.id, { refs: t.refs.filter((x) => x !== r) }));
-              renderTasks();
-              toast('התמונה הוסרה');
-            };
-            refs.append(img);
-          }
-          body.append(refs);
-        }
-
-        const pic = document.createElement('button');
-        pic.className = 'icon-btn';
-        pic.textContent = '🖼️';
-        pic.title = 'הוספת תמונת דוגמה';
-        pic.onclick = () => { refTask = t; $('refInput').value = ''; $('refInput').click(); };
-
-        const cam = document.createElement('button');
-        cam.className = 'icon-btn cam' + (t.photo ? ' on' : '');
-        cam.textContent = '📷';
-        cam.title = t.photo ? 'דורש צילום' : 'בלי צילום';
-        cam.onclick = async () => {
-          Object.assign(t, await updateTask(t.id, { photo: !t.photo }));
-          renderTasks();
-          toast(t.photo ? 'נדרש צילום' : 'בלי צילום');
-        };
-
-        // מחיקה: משימה של יום אחד נמחקת; משימה של כמה ימים שואלת אם רק מהיום הזה או מכולם
-        const del = document.createElement('button');
-        del.className = 'icon-btn';
-        del.textContent = '✕';
-        del.title = 'מחיקה';
-        del.onclick = async () => {
-          const rest = t.days.filter((d) => d !== selDay);
-          if (!rest.length) {
-            if (!del.classList.contains('sure')) {
-              del.classList.add('sure');
-              setTimeout(() => del.classList.remove('sure'), 2500);
-              return;
-            }
-            await deleteTask(t.id);
-            tasks = tasks.filter((x) => x !== t);
-            return renderTasks();
-          }
-          if (row.querySelector('.del-choice')) return row.querySelector('.del-choice').remove();
-          const choice = document.createElement('div');
-          choice.className = 'del-choice';
-          const one = document.createElement('button');
-          one.className = 'soft';
-          one.textContent = `רק מיום ${DAYS[selDay]}`;
-          one.onclick = async () => { Object.assign(t, await updateTask(t.id, { days: rest })); renderTasks(); };
-          const all = document.createElement('button');
-          all.className = 'danger-btn';
-          all.textContent = 'מכל הימים';
-          all.onclick = async () => { await deleteTask(t.id); tasks = tasks.filter((x) => x !== t); renderTasks(); };
-          choice.append(one, all);
-          row.append(choice);
-        };
-        row.append(body, pic, cam, del);
+        add(STATIONS[t.station || 'both'], t.station && t.station !== 'both');
+        add(daysText(t.days));
+        if (t.photo) add('📷 צילום', true);
+        if (t.details) add('📝 הוראות');
+        if (t.refs && t.refs.length) add(`🖼️ ${t.refs.length}`);
+        body.append(title, badges);
+        const chev = document.createElement('span');
+        chev.className = 'chev';
+        chev.style.color = '#cbbfb3';
+        chev.textContent = '‹';
+        row.append(body, chev);
         box.append(row);
       }
     }
 
-    // תמונת דוגמה למשימה
-    let refTask = null;
-    $('refInput').onchange = async () => {
-      const file = $('refInput').files[0];
-      if (!file || !refTask) return;
-      const t = refTask;
-      refTask = null;
-      toast('מעלה תמונה…');
-      try {
-        const path = await uploadPhoto(`refs/${t.id}-${rand()}.jpg`, await shrink(file));
-        Object.assign(t, await updateTask(t.id, { refs: [...(t.refs || []), path] }));
-        renderTasks();
-        toast('התמונה נוספה');
-      } catch {
-        toast('ההעלאה נכשלה');
-      }
-    };
+    $('newTask').onclick = () =>
+      editTask(null, { title: '', details: '', days: [selDay], shift: selShift, station: viewSt || 'both', photo: false, refs: [] });
 
-    // סינון לפי בר בתצוגת המנהל; משימה חדשה נוספת לבר שנבחר
-    let viewSt = '';
-    const paintViewSt = () => document.querySelectorAll('#viewStation button').forEach((b) => b.classList.toggle('on', b.dataset.st === viewSt));
-    document.querySelectorAll('#viewStation button').forEach((b) => (b.onclick = () => {
-      viewSt = b.dataset.st;
-      addSt = viewSt || 'both';
-      paintViewSt();
-      paintAddSt();
-      renderTasks();
-    }));
-    paintViewSt();
+    // ---- חלון עריכה / הוספה ----
+    function editTask(task, defaults) {
+      const isNew = !task;
+      const d = structuredClone(task || defaults);
+      d.days = [...(d.days || [])];
+      d.refs = [...(d.refs || [])];
 
-    let addSt = 'both';
-    const paintAddSt = () => document.querySelectorAll('#addStation button').forEach((b) => b.classList.toggle('on', b.dataset.st === addSt));
-    document.querySelectorAll('#addStation button').forEach((b) => (b.onclick = () => { addSt = b.dataset.st; paintAddSt(); }));
-    paintAddSt();
+      const bg = document.createElement('div');
+      bg.className = 'sheet-bg';
+      const sh = document.createElement('div');
+      sh.className = 'sheet';
+      bg.append(sh);
+      const close = () => bg.remove();
+      bg.onclick = (e) => { if (e.target === bg) close(); };
 
-    $('addForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const title = $('tTitle').value.trim();
-      if (!title) return;
-      try {
-        const t = await addTask({
-          title,
-          days: $('tAll').checked ? [0, 1, 2, 3, 4, 5, 6] : [selDay],
-          shift: selShift,
-          station: addSt,
-          photo: $('tPhoto').checked,
+      const label = (text) => {
+        const l = document.createElement('div');
+        l.className = 'label';
+        l.textContent = text;
+        sh.append(l);
+      };
+      sh.innerHTML = `<div class="grip"></div><h3>${isNew ? 'משימה חדשה' : 'עריכת משימה'}</h3>`;
+
+      label('שם המשימה');
+      const title = document.createElement('input');
+      title.type = 'text';
+      title.value = d.title;
+      title.placeholder = 'לדוגמה: ניקוי משטחי הבר';
+      sh.append(title);
+
+      label('הוראות לעובד (מופיעות כשהוא לוחץ על המשימה)');
+      const details = document.createElement('textarea');
+      details.value = d.details || '';
+      details.placeholder = 'איך עושים את זה, איפה נמצא הציוד, למה לשים לב…';
+      sh.append(details);
+
+      label('באילו ימים');
+      const days = document.createElement('div');
+      days.className = 'pick-days';
+      const paintDaysPick = () => {
+        days.innerHTML = '';
+        SHORT.forEach((s, i) => {
+          const b = document.createElement('button');
+          b.textContent = s;
+          b.className = d.days.includes(i) ? 'on' : '';
+          b.onclick = () => {
+            d.days = d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i].sort();
+            paintDaysPick();
+          };
+          days.append(b);
         });
-        tasks.push(t);
-        $('tTitle').value = '';
-        $('addErr').textContent = '';
-        renderTasks();
-        $('tTitle').focus();
-      } catch {
-        $('addErr').textContent = 'השמירה נכשלה';
+      };
+      paintDaysPick();
+      const allDays = document.createElement('button');
+      allDays.className = 'ghost';
+      allDays.style.padding = '6px 0';
+      allDays.textContent = 'סימון / ניקוי כל הימים';
+      allDays.onclick = () => { d.days = d.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; paintDaysPick(); };
+      sh.append(days, allDays);
+
+      const segPick = (text, options, key) => {
+        label(text);
+        const sg = document.createElement('div');
+        sg.className = 'seg small';
+        sg.style.marginBottom = '0';
+        const paint = () => [...sg.children].forEach((b) => b.classList.toggle('on', b.dataset.v === d[key]));
+        for (const [v, name] of options) {
+          const b = document.createElement('button');
+          b.dataset.v = v;
+          b.textContent = name;
+          b.onclick = () => { d[key] = v; paint(); };
+          sg.append(b);
+        }
+        paint();
+        sh.append(sg);
+      };
+      segPick('משמרת', [['open', '☀️ פתיחה'], ['close', '🌙 סגירה']], 'shift');
+      segPick('באיזה בר', [['both', 'שני הברים'], ['inside', 'בר פנים'], ['outside', 'בר חוץ']], 'station');
+
+      const sw = document.createElement('div');
+      sw.className = 'switch-row';
+      sw.innerHTML = '<div><div style="font-weight:500">לדרוש צילום לאימות</div><div class="hint">העובד יצטרך לצלם כדי לסמן שסיים</div></div>';
+      const swBtn = document.createElement('button');
+      swBtn.className = 'switch' + (d.photo ? ' on' : '');
+      swBtn.setAttribute('aria-label', 'לדרוש צילום');
+      swBtn.onclick = () => { d.photo = !d.photo; swBtn.classList.toggle('on', d.photo); };
+      sw.append(swBtn);
+      sh.append(sw);
+
+      label('תמונות דוגמה: איך זה צריך להיראות');
+      const refs = document.createElement('div');
+      refs.className = 'edit-refs';
+      const paintRefs = () => {
+        refs.innerHTML = '';
+        for (const r of d.refs) {
+          const wrap = document.createElement('div');
+          wrap.className = 'ref';
+          const img = document.createElement('img');
+          img.src = refUrl(r);
+          img.alt = 'דוגמה';
+          const x = document.createElement('button');
+          x.className = 'x';
+          x.textContent = '✕';
+          x.setAttribute('aria-label', 'הסרת תמונה');
+          x.onclick = () => { d.refs = d.refs.filter((y) => y !== r); paintRefs(); };
+          wrap.append(img, x);
+          refs.append(wrap);
+        }
+        const addBtn = document.createElement('button');
+        addBtn.className = 'add';
+        addBtn.textContent = '＋';
+        addBtn.setAttribute('aria-label', 'הוספת תמונה');
+        addBtn.onclick = () => {
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = 'image/*';
+          inp.onchange = async () => {
+            const f = inp.files[0];
+            if (!f) return;
+            addBtn.textContent = '…';
+            try {
+              d.refs.push(await uploadPhoto(`refs/${rand()}-${rand()}.jpg`, await shrink(f)));
+            } catch {
+              toast('ההעלאה נכשלה');
+            }
+            paintRefs();
+          };
+          inp.click();
+        };
+        refs.append(addBtn);
+      };
+      paintRefs();
+      sh.append(refs);
+
+      const err = document.createElement('div');
+      err.className = 'err';
+      const act = document.createElement('div');
+      act.className = 'actions';
+      const save = document.createElement('button');
+      save.className = 'block';
+      save.textContent = isNew ? 'הוספת המשימה' : 'שמירה';
+      save.onclick = async () => {
+        const patch = {
+          title: title.value.trim(), details: details.value.trim(), days: d.days,
+          shift: d.shift, station: d.station, photo: d.photo, refs: d.refs,
+        };
+        if (!patch.title) return (err.textContent = 'צריך לתת שם למשימה');
+        if (!patch.days.length) return (err.textContent = 'בחרו לפחות יום אחד');
+        save.disabled = true;
+        try {
+          if (isNew) tasks.push(await addTask(patch));
+          else Object.assign(task, await updateTask(task.id, patch));
+          close();
+          renderTasks();
+          toast(isNew ? 'המשימה נוספה' : 'נשמר');
+        } catch {
+          err.textContent = 'השמירה נכשלה';
+          save.disabled = false;
+        }
+      };
+      act.append(save);
+
+      if (!isNew) {
+        const del = document.createElement('button');
+        del.className = 'ghost block';
+        del.style.color = 'var(--bad)';
+        del.textContent = 'מחיקת המשימה';
+        const choice = document.createElement('div');
+        choice.className = 'del-choice hidden';
+        const removeAll = async () => {
+          await deleteTask(task.id);
+          tasks = tasks.filter((x) => x !== task);
+          close();
+          renderTasks();
+          toast('המשימה נמחקה');
+        };
+        if (task.days.length > 1 && task.days.includes(selDay)) {
+          const one = document.createElement('button');
+          one.className = 'soft';
+          one.textContent = `רק מיום ${DAYS[selDay]}`;
+          one.onclick = async () => {
+            Object.assign(task, await updateTask(task.id, { days: task.days.filter((x) => x !== selDay) }));
+            close();
+            renderTasks();
+            toast(`הוסר מיום ${DAYS[selDay]}`);
+          };
+          const all = document.createElement('button');
+          all.className = 'danger-btn';
+          all.textContent = 'מכל הימים';
+          all.onclick = removeAll;
+          choice.append(one, all);
+        } else {
+          const sure = document.createElement('button');
+          sure.className = 'danger-btn';
+          sure.style.gridColumn = '1 / -1';
+          sure.textContent = 'כן, למחוק';
+          sure.onclick = removeAll;
+          choice.append(sure);
+        }
+        del.onclick = () => choice.classList.toggle('hidden');
+        act.append(del, choice);
       }
-    };
+
+      const cancel = document.createElement('button');
+      cancel.className = 'ghost block';
+      cancel.textContent = 'ביטול';
+      cancel.onclick = close;
+      act.append(err, cancel);
+      sh.append(act);
+      document.body.append(bg);
+      if (isNew) title.focus();
+    }
 
     // ---- מה בוצע ----
     const shift = (n) => { const d = parse($('repDate').value); d.setDate(d.getDate() + n); $('repDate').value = fmt(d); loadReport(); };

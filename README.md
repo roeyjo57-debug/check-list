@@ -8,7 +8,7 @@
 האתר יושב ב-GitHub Pages, והנתונים והתמונות ב-Supabase.
 
 ## הקמה
-1. פרויקט חינמי ב-Supabase. ב-**SQL Editor** מריצים לפי הסדר את `sql/001_setup.sql`, `sql/002_shifts_google.sql` ו-`sql/003_bar_tasks.sql` (המשימות השבועיות של הבר).
+1. פרויקט חינמי ב-Supabase. ב-**SQL Editor** מריצים לפי הסדר את `sql/001_setup.sql` עד `sql/004_closing_and_details.sql` (הקבצים 003 ו-004 מכניסים את משימות הבר).
 2. מעתיקים Project URL ו-Publishable key ל-`config.js`.
 3. ב-**Authentication → Users → Add user** יוצרים משתמש למנהל (אימייל וסיסמה, עם Auto Confirm), ונכנסים איתו ל-`admin.html`.
    מומלץ לכבות ב-**Authentication → Sign In / Providers** את **Allow new users to sign up**, כדי שרק משתמשים שנוצרו ידנית יוכלו להיכנס.
