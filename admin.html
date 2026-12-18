@@ -4,15 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ניהול משימות | בר</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="wrap wide">
     <section id="login" class="card hidden" style="max-width:420px;margin:40px auto">
       <h2>כניסת מנהל</h2>
-      <form id="loginForm" class="row">
-        <input id="pin" class="grow" type="password" inputmode="numeric" placeholder="קוד מנהל" required>
-        <button>כניסה</button>
+      <form id="loginForm">
+        <input id="email" type="text" inputmode="email" autocomplete="username" placeholder="אימייל" required>
+        <input id="pass" type="password" autocomplete="current-password" placeholder="סיסמה" required style="margin-top:10px">
+        <button style="margin-top:12px;width:100%">כניסה</button>
       </form>
       <div id="loginErr" class="err"></div>
     </section>
@@ -21,7 +22,7 @@
       <header class="row">
         <div class="grow">
           <h1>ניהול משימות הבר</h1>
-          <div class="sub">קישור לעובדים: <a id="workerLink" class="sub" href="/"></a></div>
+          <div class="sub">קישור לעובדים: <a id="workerLink" class="sub" href="./"></a></div>
         </div>
         <button class="ghost" id="logout">יציאה</button>
       </header>
@@ -79,59 +80,47 @@
 
   <div id="lightbox" class="lightbox hidden"><img alt=""></div>
 
-  <script>
-    const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  <script type="module">
+    import { configured, sb, DAYS, fmt, parse, time, day, photoUrl, listTasks, addTask, updateTask, deleteTask } from './db.js';
+
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
     const $ = (id) => document.getElementById(id);
-    const pad = (n) => String(n).padStart(2, '0');
-    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    const parse = (s) => new Date(s + 'T12:00:00');
-    let pin = sessionStorage.getItem('pin') || '';
     let tasks = [];
 
-    $('workerLink').textContent = location.origin + '/';
+    $('workerLink').textContent = new URL('./', location.href).href;
+    $('workerLink').href = './';
 
-    async function api(method, url, body) {
-      const r = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json', 'x-admin-pin': pin },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      if (r.status === 401) { logout(); throw new Error('pin'); }
-      if (!r.ok) throw new Error((await r.json()).error);
-      return r.json();
-    }
-
-    // ---- כניסה ----
+    // ---- כניסה (משתמש Supabase) ----
     async function start() {
-      if (pin) {
-        try {
-          await api('GET', '/api/admin/check');
-          $('login').classList.add('hidden');
-          $('app').classList.remove('hidden');
-          $('repDate').value = fmt(new Date());
-          await loadTasks();
-          loadReport();
-          return;
-        } catch {}
+      if (!configured) {
+        $('login').classList.remove('hidden');
+        $('loginErr').textContent = 'צריך קודם להדביק את פרטי Supabase בקובץ config.js';
+        return;
       }
-      $('login').classList.remove('hidden');
-      $('app').classList.add('hidden');
+      const { data } = await sb.auth.getSession();
+      if (data.session) {
+        $('login').classList.add('hidden');
+        $('app').classList.remove('hidden');
+        $('repDate').value = fmt(new Date());
+        await loadTasks();
+        loadReport();
+      } else {
+        $('login').classList.remove('hidden');
+        $('app').classList.add('hidden');
+      }
     }
     $('loginForm').onsubmit = async (e) => {
       e.preventDefault();
-      pin = $('pin').value;
-      sessionStorage.setItem('pin', pin);
-      await start();
-      $('loginErr').textContent = $('app').classList.contains('hidden') ? 'קוד שגוי' : '';
+      if (!configured) return;
+      $('loginErr').textContent = '';
+      const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pass').value });
+      if (error) return ($('loginErr').textContent = 'אימייל או סיסמה שגויים');
+      start();
     };
-    function logout() {
-      pin = '';
-      sessionStorage.removeItem('pin');
-      $('login').classList.remove('hidden');
-      $('app').classList.add('hidden');
-    }
-    $('logout').onclick = logout;
+    $('logout').onclick = async () => {
+      await sb.auth.signOut();
+      start();
+    };
 
     // ---- לשוניות ----
     document.querySelectorAll('.tabs button').forEach((b) => {
@@ -151,7 +140,7 @@
 
     async function loadReport() {
       const date = $('repDate').value;
-      const { tasks: rep } = await api('GET', `/api/admin/report?date=${date}`);
+      const rep = await day(date);
       const d = parse(date);
       const n = rep.filter((t) => t.done).length;
       $('repTitle').textContent = `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}: ${n} מתוך ${rep.length} בוצעו`;
@@ -170,14 +159,12 @@
         title.textContent = t.title;
         const meta = document.createElement('div');
         meta.className = 'sub';
-        meta.textContent = t.done
-          ? `${t.done.by} · ${new Date(t.done.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
-          : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
+        meta.textContent = t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
         info.append(title, meta);
         row.append(st, info);
-        if (t.done && t.done.photo) {
+        if (t.done && t.done.photo_path) {
           const img = document.createElement('img');
-          img.src = '/photos/' + t.done.photo;
+          img.src = photoUrl(t.done.photo_path);
           img.alt = 'צילום אימות';
           img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
           row.append(img);
@@ -203,9 +190,11 @@
       if (!once && !days.length) return ($('addErr').textContent = 'בחרו לפחות יום אחד');
       if (once && !date) return ($('addErr').textContent = 'בחרו תאריך');
       $('addErr').textContent = '';
-      await api('POST', '/api/admin/tasks', {
-        title: $('tTitle').value, days: once ? [] : days, date: once ? date : null, photo: $('tPhoto').checked,
-      });
+      try {
+        await addTask({ title: $('tTitle').value.trim(), days: once ? [] : days, date: once ? date : null, photo: $('tPhoto').checked });
+      } catch {
+        return ($('addErr').textContent = 'השמירה נכשלה');
+      }
       $('addForm').reset();
       $('addDays').classList.remove('hidden');
       $('tDate').classList.add('hidden');
@@ -213,17 +202,13 @@
     };
 
     async function loadTasks() {
-      tasks = (await api('GET', '/api/admin/tasks')).tasks;
+      tasks = await listTasks();
       renderWeek();
       renderOnce();
     }
 
     async function update(t, patch) {
-      Object.assign(t, (await api('PUT', `/api/admin/tasks/${t.id}`, patch)).task);
-    }
-    async function remove(t) {
-      await api('DELETE', `/api/admin/tasks/${t.id}`);
-      loadTasks();
+      Object.assign(t, await updateTask(t.id, patch));
     }
 
     function delButton(t, label = 'מחיקה') {
@@ -233,8 +218,11 @@
       del.style.padding = '6px 10px';
       del.textContent = label;
       del.title = 'מחיקה';
-      del.onclick = () => {
-        if (del.dataset.sure) return remove(t);
+      del.onclick = async () => {
+        if (del.dataset.sure) {
+          await deleteTask(t.id);
+          return loadTasks();
+        }
         del.dataset.sure = '1';
         del.textContent = label === 'מחיקה' ? 'בטוח?' : '?';
         setTimeout(() => { delete del.dataset.sure; del.textContent = label; }, 3000);
@@ -258,7 +246,7 @@
           cb.type = 'checkbox';
           cb.checked = t.days.includes(i);
           cb.title = DAYS[i];
-          cb.onchange = () => update(t, { days: cb.checked ? [...t.days, i] : t.days.filter((d) => d !== i) });
+          cb.onchange = () => update(t, { days: (cb.checked ? [...t.days, i] : t.days.filter((d) => d !== i)).sort() });
           td.append(cb);
           tr.append(td);
         });

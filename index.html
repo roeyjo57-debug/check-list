@@ -3,42 +3,209 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>בקרוב | מערכת לניהול מטלות במסעדה</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: "Segoe UI", "Rubik", Arial, sans-serif;
-      background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
-      color: #f9fafb;
-      text-align: center;
-      padding: 24px;
-    }
-    .card { max-width: 560px; }
-    .icon { font-size: 64px; margin-bottom: 24px; }
-    .badge {
-      display: inline-block;
-      background: #f59e0b;
-      color: #111827;
-      font-weight: 700;
-      padding: 6px 18px;
-      border-radius: 999px;
-      margin-bottom: 20px;
-      letter-spacing: 1px;
-    }
-    h1 { font-size: clamp(28px, 6vw, 44px); line-height: 1.3; margin-bottom: 16px; }
-    p { font-size: 18px; color: #d1d5db; line-height: 1.6; }
-  </style>
+  <meta name="theme-color" content="#111827">
+  <title>משימות היום | בר</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="card">
-    <div class="icon" aria-hidden="true">🍽️✅</div>
-    <span class="badge">בקרוב</span>
-    <h1>מערכת לניהול מטלות במסעדה</h1>
-    <p>רשימות מטלות צוותיות, פשוטות ומסודרות, לכל משמרת. אנחנו עובדים על זה.</p>
-  </main>
+  <div class="wrap">
+    <section id="setup" class="card hidden">
+      <h2>האתר עוד לא מחובר</h2>
+      <p class="sub">צריך להדביק את פרטי Supabase בקובץ config.js.</p>
+    </section>
+
+    <!-- שלב 1: שם העובד (נשמר במכשיר) -->
+    <section id="who" class="card hidden">
+      <h2>מה השם שלך?</h2>
+      <form id="whoForm" class="row">
+        <input id="name" class="grow" type="text" placeholder="לדוגמה: דנה" autocomplete="name" required>
+        <button>המשך</button>
+      </form>
+    </section>
+
+    <!-- שלב 2: הרשימה -->
+    <section id="main" class="hidden">
+      <header>
+        <h1 id="hello">משימות היום</h1>
+        <div class="sub"><span id="today"></span> · <a href="#" id="switch" class="sub">לא אני</a></div>
+        <div class="progress"><div id="bar"></div></div>
+        <div class="sub" id="count" style="margin-top:6px"></div>
+      </header>
+      <div id="list"></div>
+      <div id="err" class="err"></div>
+    </section>
+  </div>
+
+  <input id="camera" type="file" accept="image/*" capture="environment" class="hidden">
+
+  <script type="module">
+    import { configured, DAYS, fmt, time, day, complete, uncomplete, photoUrl } from './db.js';
+
+    const $ = (id) => document.getElementById(id);
+    const d = new Date();
+    const DATE = fmt(d);
+    let tasks = [];
+    let pendingTask = null;
+    let busy = false;
+
+    $('today').textContent = `יום ${DAYS[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`;
+
+    function start() {
+      if (!configured) return $('setup').classList.remove('hidden');
+      const name = localStorage.getItem('barName');
+      $('who').classList.toggle('hidden', !!name);
+      $('main').classList.toggle('hidden', !name);
+      if (name) {
+        $('hello').textContent = `היי ${name}, משימות היום`;
+        load();
+      } else $('name').focus();
+    }
+
+    $('whoForm').onsubmit = (e) => {
+      e.preventDefault();
+      localStorage.setItem('barName', $('name').value.trim());
+      start();
+    };
+    $('switch').onclick = (e) => {
+      e.preventDefault();
+      localStorage.removeItem('barName');
+      start();
+    };
+
+    async function load() {
+      if (busy) return;
+      try {
+        tasks = await day(DATE);
+        $('err').textContent = '';
+        render();
+      } catch {
+        $('err').textContent = 'אין חיבור. נסו לרענן את הדף.';
+      }
+    }
+
+    function render() {
+      const list = $('list');
+      list.innerHTML = '';
+      if (!tasks.length) list.innerHTML = '<div class="card empty">אין משימות להיום 🎉</div>';
+      for (const t of tasks) {
+        const el = document.createElement('div');
+        el.className = 'card task' + (t.done ? ' done' : '');
+
+        const check = document.createElement('button');
+        check.className = 'check';
+        check.textContent = t.done ? '✓' : '';
+        check.setAttribute('aria-label', t.title);
+        check.onclick = () => (t.done ? null : tap(t));
+
+        const body = document.createElement('div');
+        body.style.flex = '1';
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.textContent = t.title;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        if (t.done) {
+          meta.textContent = `בוצע ע"י ${t.done.by_name} ב-${time(t.done.done_at)} · `;
+          const undo = document.createElement('a');
+          undo.href = '#';
+          undo.className = 'sub';
+          undo.textContent = 'ביטול';
+          undo.onclick = (e) => { e.preventDefault(); undoTask(t); };
+          meta.append(undo);
+        } else if (t.photo) {
+          meta.innerHTML = '<span class="cam">📷 נדרש צילום</span>';
+        }
+        body.append(title, meta);
+        body.onclick = () => (t.done ? null : tap(t));
+        el.append(check, body);
+
+        if (t.done && t.done.photo_path) {
+          const img = document.createElement('img');
+          img.className = 'thumb';
+          img.src = photoUrl(t.done.photo_path);
+          img.alt = '';
+          el.append(img);
+        }
+        list.append(el);
+      }
+      const n = tasks.filter((t) => t.done).length;
+      $('bar').style.width = tasks.length ? (100 * n) / tasks.length + '%' : '0';
+      $('count').textContent = tasks.length ? `${n} מתוך ${tasks.length} בוצעו` : '';
+      if (tasks.length && n === tasks.length) {
+        const ok = document.createElement('div');
+        ok.className = 'all-done';
+        ok.textContent = 'כל הכבוד! הכול בוצע ✅';
+        list.append(ok);
+      }
+    }
+
+    function tap(t) {
+      if (busy) return;
+      if (t.photo) {
+        pendingTask = t;
+        $('camera').value = '';
+        $('camera').click();
+      } else save(t, null);
+    }
+
+    $('camera').onchange = async () => {
+      const file = $('camera').files[0];
+      if (!file || !pendingTask) return;
+      const t = pendingTask;
+      pendingTask = null;
+      try {
+        save(t, await shrink(file));
+      } catch {
+        $('err').textContent = 'לא הצלחנו לקרוא את התמונה. נסו שוב.';
+      }
+    };
+
+    // מקטינים את התמונה לפני שליחה כדי שתעלה מהר גם ברשת חלשה
+    function shrink(file, max = 1280) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const s = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * s);
+          c.height = Math.round(img.height * s);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(img.src);
+          c.toBlob((b) => (b ? resolve(b) : reject()), 'image/jpeg', 0.75);
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    async function save(t, photo) {
+      busy = true;
+      $('err').textContent = photo ? 'מעלה תמונה…' : '';
+      try {
+        t.done = await complete(DATE, t, localStorage.getItem('barName'), photo);
+        $('err').textContent = '';
+        render();
+      } catch {
+        $('err').textContent = 'השמירה נכשלה. בדקו חיבור ונסו שוב.';
+      } finally {
+        busy = false;
+      }
+      load();
+    }
+
+    async function undoTask(t) {
+      try {
+        await uncomplete(t.done);
+        t.done = null;
+        render();
+      } catch {
+        $('err').textContent = 'הביטול נכשל. נסו שוב.';
+      }
+    }
+
+    // רענון אוטומטי כדי לראות מה עמיתים סימנו
+    setInterval(() => { if (!document.hidden && configured && localStorage.getItem('barName')) load(); }, 30000);
+    start();
+  </script>
 </body>
 </html>
