@@ -1,0 +1,78 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #111827; --card: #1f2937; --line: #374151; --text: #f9fafb; --muted: #9ca3af;
+  --accent: #f59e0b; --ok: #10b981; --bad: #ef4444;
+}
+body {
+  font-family: "Segoe UI", "Rubik", Arial, sans-serif;
+  background: var(--bg); color: var(--text);
+  min-height: 100vh; padding: 16px; line-height: 1.5;
+}
+.wrap { max-width: 640px; margin: 0 auto; }
+.wide { max-width: 960px; }
+header { margin-bottom: 16px; }
+h1 { font-size: 24px; }
+h2 { font-size: 18px; margin-bottom: 12px; }
+.sub { color: var(--muted); font-size: 15px; }
+.card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+input[type=text], input[type=password], input[type=date] {
+  width: 100%; font-size: 18px; padding: 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: #0b1220; color: var(--text);
+}
+button, .btn {
+  font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;
+  border: 0; border-radius: 10px; padding: 12px 18px;
+  background: var(--accent); color: #111827; display: inline-block; text-align: center;
+}
+button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 10px; align-items: center; }
+.row > .grow { flex: 1; }
+.hidden { display: none !important; }
+.err { color: var(--bad); margin-top: 8px; min-height: 1.5em; }
+
+/* דף עובד */
+.progress { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+.progress > div { height: 100%; background: var(--ok); width: 0; transition: width .3s; }
+.task { display: flex; align-items: center; gap: 14px; padding: 16px; }
+.task .check {
+  width: 44px; height: 44px; flex: none; border-radius: 12px; border: 3px solid var(--line);
+  display: flex; align-items: center; justify-content: center; font-size: 26px; color: #111827;
+  background: transparent; padding: 0;
+}
+.task.done .check { background: var(--ok); border-color: var(--ok); }
+.task .title { font-size: 19px; font-weight: 600; }
+.task.done .title { color: var(--muted); text-decoration: line-through; }
+.task .meta { font-size: 14px; color: var(--muted); }
+.task img.thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; flex: none; }
+.cam { font-size: 14px; color: var(--accent); }
+.empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+.all-done { text-align: center; font-size: 22px; padding: 20px; color: var(--ok); }
+
+/* דף מנהל */
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tabs button { background: var(--card); color: var(--muted); }
+.tabs button.on { background: var(--accent); color: #111827; }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.days label {
+  border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; user-select: none;
+}
+.days input { display: none; }
+.days label:has(input:checked) { background: var(--accent); color: #111827; border-color: var(--accent); }
+.opt { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); }
+.trow { border-top: 1px solid var(--line); padding: 12px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.trow:first-child { border-top: 0; }
+.trow .grow { flex: 1; min-width: 180px; }
+.chip { font-size: 13px; padding: 2px 8px; border-radius: 999px; background: #0b1220; color: var(--muted); margin-inline-start: 4px; }
+.week { width: 100%; border-collapse: collapse; font-size: 15px; }
+.week th, .week td { border-bottom: 1px solid var(--line); padding: 8px 4px; text-align: center; }
+.week th:first-child, .week td:first-child { text-align: start; }
+.week input { width: 22px; height: 22px; accent-color: var(--accent); }
+.rep { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 0; }
+.rep:first-child { border-top: 0; }
+.rep .st { font-size: 22px; width: 28px; text-align: center; }
+.rep img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; cursor: zoom-in; }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+.scroll { overflow-x: auto; }

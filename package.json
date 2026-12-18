@@ -1,0 +1,8 @@
+{
+  "name": "bar-checklist",
+  "version": "1.0.0",
+  "description": "צ'ק-ליסט יומי לבר: מנהל בוחר משימות לפי יום, ברמנים מסמנים ומצלמים",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
