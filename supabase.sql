@@ -20,6 +20,13 @@ create table if not exists public.completions (
   unique (date, task_id)
 );
 
+-- הרשאות בסיס (בפרויקטים חדשים של Supabase הן לא ניתנות אוטומטית)
+grant usage on schema public to anon, authenticated;
+grant select on public.tasks to anon;
+grant select, insert, update, delete on public.tasks to authenticated;
+grant select, insert, delete on public.completions to anon;
+grant select, insert, update, delete on public.completions to authenticated;
+
 alter table public.tasks enable row level security;
 alter table public.completions enable row level security;
 
