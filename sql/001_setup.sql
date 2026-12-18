@@ -1,4 +1,5 @@
--- מדביקים את כל הקובץ ב-Supabase: SQL Editor → New query → Run.
+-- הקמה ראשונה. מדביקים ב-Supabase: SQL Editor → New query → Run.
+-- אחריו מריצים את 002_shifts_google.sql.
 
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
