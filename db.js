@@ -9,6 +9,9 @@ export const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמי
 const pad = (n) => String(n).padStart(2, '0');
 export const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parse = (s) => new Date(s + 'T12:00:00');
+export const SHIFTS = { open: 'פתיחה', close: 'סגירה' };
+// הצעה אוטומטית למשמרת לפי השעה: עד 16:00 פתיחה, אחר כך סגירה
+export const shiftNow = () => (new Date().getHours() < 16 ? 'open' : 'close');
 export const time = (iso) => new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
 
 function check({ data, error }) {
@@ -16,8 +19,8 @@ function check({ data, error }) {
   return data;
 }
 
-// משימות של תאריך מסוים, כל אחת עם הסימון שלה (אם יש)
-export async function day(date) {
+// משימות של תאריך מסוים (ואופציונלית משמרת), כל אחת עם הסימון שלה (אם יש)
+export async function day(date, shift) {
   const [tasks, done] = await Promise.all([
     sb.from('tasks').select('*').then(check),
     sb.from('completions').select('*').eq('date', date).then(check),
@@ -26,6 +29,7 @@ export async function day(date) {
   const byTask = Object.fromEntries(done.map((c) => [c.task_id, c]));
   return tasks
     .filter((t) => byTask[t.id] || (t.active && (t.date ? t.date === date : (t.days || []).includes(wd))))
+    .filter((t) => !shift || (t.shift || 'open') === shift)
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
     .map((t) => ({ ...t, done: byTask[t.id] || null }));
 }
@@ -48,6 +52,16 @@ export async function uncomplete(completion) {
 }
 
 // ---- מנהל ----
+export async function signInGoogle() {
+  const redirectTo = location.href.split('#')[0].split('?')[0];
+  check(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } }));
+}
+export async function currentUser() {
+  const { data } = await sb.auth.getSession();
+  return data.session ? data.session.user : null;
+}
+export const isAdmin = async () => Boolean(check(await sb.rpc('is_admin')));
+
 export const listTasks = async () =>
   check(await sb.from('tasks').select('*')).sort((a, b) => a.created_at.localeCompare(b.created_at));
 export const addTask = async (t) => check(await sb.from('tasks').insert(t).select().single());

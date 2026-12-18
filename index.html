@@ -2,48 +2,74 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#111827">
-  <title>משימות היום | בר</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f1ea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ברמנים סורין">
+  <title>ברמנים סורין</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="wrap">
+    <div class="brand">
+      <div class="logo">🍸</div>
+      <div class="grow">
+        <h1>ברמנים סורין</h1>
+        <div class="sub" id="today"></div>
+      </div>
+    </div>
+
     <section id="setup" class="card hidden">
-      <h2>האתר עוד לא מחובר</h2>
+      <h2>האפליקציה עוד לא מחוברת</h2>
       <p class="sub">צריך להדביק את פרטי Supabase בקובץ config.js.</p>
     </section>
 
-    <!-- שלב 1: שם העובד (נשמר במכשיר) -->
+    <!-- שלב 1: שם (נשמר במכשיר) -->
     <section id="who" class="card hidden">
-      <h2>מה השם שלך?</h2>
-      <form id="whoForm" class="row">
-        <input id="name" class="grow" type="text" placeholder="לדוגמה: דנה" autocomplete="name" required>
-        <button>המשך</button>
+      <h2>היי! איך קוראים לך?</h2>
+      <form id="whoForm">
+        <input id="name" type="text" placeholder="השם שלך" autocomplete="given-name" required>
+        <button class="block" style="margin-top:12px">יאללה, למשימות</button>
       </form>
     </section>
 
-    <!-- שלב 2: הרשימה -->
+    <!-- שלב 2: המשימות -->
     <section id="main" class="hidden">
-      <header>
-        <h1 id="hello">משימות היום</h1>
-        <div class="sub"><span id="today"></span> · <a href="#" id="switch" class="sub">לא אני</a></div>
-        <div class="progress"><div id="bar"></div></div>
-        <div class="sub" id="count" style="margin-top:6px"></div>
-      </header>
+      <div class="seg" id="shiftSeg">
+        <button data-shift="open">☀️ פתיחה</button>
+        <button data-shift="close">🌙 סגירה</button>
+      </div>
+
+      <div class="card progress-card">
+        <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="bg" cx="32" cy="32" r="27"/>
+          <circle class="fg" id="ring" cx="32" cy="32" r="27" stroke-dasharray="169.6" stroke-dashoffset="169.6"/>
+          <text x="32" y="38" text-anchor="middle" id="pct">0%</text>
+        </svg>
+        <div>
+          <div class="big" id="hello"></div>
+          <div class="sub" id="count"></div>
+        </div>
+      </div>
+
       <div id="list"></div>
       <div id="err" class="err"></div>
+      <div style="text-align:center"><button class="ghost" id="switch">לא אני? החלפת שם</button></div>
     </section>
   </div>
 
   <input id="camera" type="file" accept="image/*" capture="environment" class="hidden">
 
   <script type="module">
-    import { configured, DAYS, fmt, time, day, complete, uncomplete, photoUrl } from './db.js';
+    import { configured, DAYS, SHIFTS, shiftNow, fmt, time, day, complete, uncomplete, photoUrl } from './db.js';
 
     const $ = (id) => document.getElementById(id);
     const d = new Date();
     const DATE = fmt(d);
+    let shift = sessionStorage.getItem('shift') || shiftNow();
     let tasks = [];
     let pendingTask = null;
     let busy = false;
@@ -55,10 +81,8 @@
       const name = localStorage.getItem('barName');
       $('who').classList.toggle('hidden', !!name);
       $('main').classList.toggle('hidden', !name);
-      if (name) {
-        $('hello').textContent = `היי ${name}, משימות היום`;
-        load();
-      } else $('name').focus();
+      if (name) load();
+      else $('name').focus();
     }
 
     $('whoForm').onsubmit = (e) => {
@@ -66,16 +90,30 @@
       localStorage.setItem('barName', $('name').value.trim());
       start();
     };
-    $('switch').onclick = (e) => {
-      e.preventDefault();
+    $('switch').onclick = () => {
       localStorage.removeItem('barName');
       start();
     };
 
+    function paintShift() {
+      document.querySelectorAll('#shiftSeg button').forEach((b) => b.classList.toggle('on', b.dataset.shift === shift));
+    }
+    document.querySelectorAll('#shiftSeg button').forEach((b) => {
+      b.onclick = () => {
+        shift = b.dataset.shift;
+        sessionStorage.setItem('shift', shift);
+        paintShift();
+        tasks = [];
+        render();
+        load();
+      };
+    });
+    paintShift();
+
     async function load() {
       if (busy) return;
       try {
-        tasks = await day(DATE);
+        tasks = await day(DATE, shift);
         $('err').textContent = '';
         render();
       } catch {
@@ -84,39 +122,40 @@
     }
 
     function render() {
+      const name = localStorage.getItem('barName') || '';
       const list = $('list');
       list.innerHTML = '';
-      if (!tasks.length) list.innerHTML = '<div class="card empty">אין משימות להיום 🎉</div>';
+      if (!tasks.length) {
+        list.innerHTML = `<div class="card empty">אין משימות ${SHIFTS[shift]} להיום 🎉</div>`;
+      }
       for (const t of tasks) {
         const el = document.createElement('div');
         el.className = 'card task' + (t.done ? ' done' : '');
+        el.onclick = (e) => { if (!t.done && e.target.tagName !== 'A') tap(t); };
 
         const check = document.createElement('button');
         check.className = 'check';
         check.textContent = t.done ? '✓' : '';
         check.setAttribute('aria-label', t.title);
-        check.onclick = () => (t.done ? null : tap(t));
 
         const body = document.createElement('div');
-        body.style.flex = '1';
+        body.className = 'body';
         const title = document.createElement('div');
         title.className = 'title';
         title.textContent = t.title;
         const meta = document.createElement('div');
         meta.className = 'meta';
         if (t.done) {
-          meta.textContent = `בוצע ע"י ${t.done.by_name} ב-${time(t.done.done_at)} · `;
+          meta.textContent = `${t.done.by_name} · ${time(t.done.done_at)} · `;
           const undo = document.createElement('a');
           undo.href = '#';
-          undo.className = 'sub';
           undo.textContent = 'ביטול';
           undo.onclick = (e) => { e.preventDefault(); undoTask(t); };
           meta.append(undo);
         } else if (t.photo) {
-          meta.innerHTML = '<span class="cam">📷 נדרש צילום</span>';
+          meta.innerHTML = '<span class="tag">📷 צריך לצלם</span>';
         }
         body.append(title, meta);
-        body.onclick = () => (t.done ? null : tap(t));
         el.append(check, body);
 
         if (t.done && t.done.photo_path) {
@@ -128,13 +167,17 @@
         }
         list.append(el);
       }
+
       const n = tasks.filter((t) => t.done).length;
-      $('bar').style.width = tasks.length ? (100 * n) / tasks.length + '%' : '0';
-      $('count').textContent = tasks.length ? `${n} מתוך ${tasks.length} בוצעו` : '';
+      const pct = tasks.length ? Math.round((100 * n) / tasks.length) : 0;
+      $('ring').style.strokeDashoffset = 169.6 * (1 - pct / 100);
+      $('pct').textContent = pct + '%';
+      $('hello').textContent = `היי ${name}, משמרת ${SHIFTS[shift]}`;
+      $('count').textContent = tasks.length ? `${n} מתוך ${tasks.length} משימות בוצעו` : 'אין משימות';
       if (tasks.length && n === tasks.length) {
         const ok = document.createElement('div');
         ok.className = 'all-done';
-        ok.textContent = 'כל הכבוד! הכול בוצע ✅';
+        ok.textContent = 'כל הכבוד! הכול בוצע ✨';
         list.append(ok);
       }
     }
