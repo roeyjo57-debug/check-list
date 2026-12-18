@@ -24,11 +24,12 @@
     <!-- כניסה -->
     <section id="login" class="card hidden" style="text-align:center">
       <h2>כניסת מנהל</h2>
-      <p class="sub" style="margin-bottom:16px">נכנסים עם חשבון ה-Gmail של המנהל</p>
-      <button class="google block" id="googleBtn">
-        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-        כניסה עם Google
-      </button>
+      <p class="sub" style="margin-bottom:16px">האימייל והסיסמה של המנהל</p>
+      <form id="loginForm">
+        <input id="email" type="text" inputmode="email" autocomplete="username" placeholder="אימייל" required style="direction:ltr;text-align:right">
+        <input id="pass" type="password" autocomplete="current-password" placeholder="סיסמה" required style="margin-top:10px;width:100%;font:inherit;font-size:17px;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);background:#fffdfb">
+        <button class="block" style="margin-top:12px">כניסה</button>
+      </form>
       <div id="loginErr" class="err"></div>
     </section>
 
@@ -100,7 +101,7 @@
           <p class="sub" style="font-size:14px;margin-bottom:8px">מי שברשימה יכול להיכנס לדף הזה ולשנות משימות.</p>
           <div id="adminList"></div>
           <form id="adminForm" class="add-row">
-            <input id="adminEmail" type="text" inputmode="email" placeholder="כתובת Gmail של מנהל נוסף" required>
+            <input id="adminEmail" type="text" inputmode="email" placeholder="אימייל של מנהל נוסף" required>
             <button>הוספה</button>
           </form>
           <div id="adminErr" class="err"></div>
@@ -125,7 +126,7 @@
     import {
       configured, sb, DAYS, SHIFTS, shiftNow, workDate, fmt, parse, time, day, photoUrl,
       STATIONS, refUrl, shrink, uploadPhoto, rand,
-      listTasks, addTask, updateTask, deleteTask, signInGoogle, currentUser, claimAdmin, listAdmins, addAdmin, removeAdmin,
+      listTasks, addTask, updateTask, deleteTask, currentUser, claimAdmin, listAdmins, addAdmin, removeAdmin,
     } from './db.js';
 
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
@@ -172,13 +173,14 @@
       loadAdmins();
     }
 
-    $('googleBtn').onclick = async () => {
+    $('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
       if (!configured) return;
-      try {
-        await signInGoogle();
-      } catch {
-        $('loginErr').textContent = 'הכניסה עם Google עוד לא הופעלה ב-Supabase.';
-      }
+      $('loginErr').textContent = '';
+      const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pass').value });
+      if (error) return ($('loginErr').textContent = 'אימייל או סיסמה שגויים');
+      $('pass').value = '';
+      start();
     };
     $('logout').onclick = async () => {
       await sb.auth.signOut();
