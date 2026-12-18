@@ -1,6 +1,6 @@
 // שכבת הנתונים המשותפת לדף העובד ולדף המנהל.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=4';
 
 export const configured = !SUPABASE_URL.startsWith('PASTE');
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
