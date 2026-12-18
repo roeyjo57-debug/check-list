@@ -8,29 +8,23 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="wrap">
     <div class="brand">
       <div class="logo">🍸</div>
       <div class="grow">
-        <h1>ברמנים סורין</h1>
+        <h1 id="hello">ברמנים סורין</h1>
         <div class="sub" id="who">ניהול משימות</div>
       </div>
-      <button class="ghost hidden" id="logout">יציאה</button>
     </div>
 
-    <!-- כניסה -->
+    <!-- אין קישור תקין -->
     <section id="login" class="card hidden" style="text-align:center">
-      <h2>כניסת מנהל</h2>
-      <p class="sub" style="margin-bottom:16px">האימייל והסיסמה של המנהל</p>
-      <form id="loginForm">
-        <input id="email" type="text" inputmode="email" autocomplete="username" placeholder="אימייל" required style="direction:ltr;text-align:right">
-        <input id="pass" type="password" autocomplete="current-password" placeholder="סיסמה" required style="margin-top:10px;width:100%;font:inherit;font-size:17px;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line);background:#fffdfb">
-        <button class="block" style="margin-top:12px">כניסה</button>
-      </form>
-      <div id="loginErr" class="err"></div>
+      <div style="font-size:44px">🔒</div>
+      <h2>הדף הזה למנהלת בלבד</h2>
+      <p class="sub" id="loginErr">נכנסים דרך הקישור האישי של המנהלת.</p>
     </section>
 
     <section id="app" class="hidden has-tabbar">
@@ -66,10 +60,11 @@
           <button data-shift="open">☀️ פתיחה</button>
           <button data-shift="close">🌙 סגירה</button>
         </div>
-        <div class="card">
-          <h2 id="repTitle"></h2>
-          <div id="report"></div>
+        <div style="margin:4px 4px 12px">
+          <h2 id="repTitle" style="margin-bottom:2px"></h2>
+          <div class="sub" id="repSum"></div>
         </div>
+        <div id="report"></div>
       </div>
 
       <!-- לשונית: שליחה לעובדים -->
@@ -84,16 +79,6 @@
             <button class="soft block hidden" id="shareBtn">שיתוף בדרך אחרת</button>
             <button class="soft block" id="copyBtn">העתקת הקישור</button>
           </div>
-        </div>
-        <div class="card">
-          <h2>מנהלים</h2>
-          <p class="sub" style="font-size:14px;margin-bottom:8px">מי שברשימה יכול להיכנס לדף הזה ולשנות משימות.</p>
-          <div id="adminList"></div>
-          <form id="adminForm" class="add-row">
-            <input id="adminEmail" type="text" inputmode="email" placeholder="אימייל של מנהל נוסף" required>
-            <button>הוספה</button>
-          </form>
-          <div id="adminErr" class="err"></div>
         </div>
       </div>
     </section>
@@ -114,8 +99,8 @@
     import {
       configured, sb, DAYS, SHIFTS, shiftNow, workDate, fmt, parse, time, day, photoUrl,
       STATIONS, refUrl, shrink, uploadPhoto, rand, byOrder,
-      listTasks, addTask, updateTask, deleteTask, currentUser, claimAdmin, listAdmins, addAdmin, removeAdmin,
-    } from './db.js?v=5';
+      listTasks, addTask, updateTask, deleteTask, managerKey, managerName, useKey,
+    } from './db.js?v=6';
 
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
     const $ = (id) => document.getElementById(id);
@@ -133,12 +118,11 @@
       setTimeout(() => t.remove(), 2000);
     };
 
-    // ---- כניסה ----
-    function show(view, signedIn = view === 'app') {
+    // ---- כניסה בקישור ----
+    function show(view) {
       $('login').classList.toggle('hidden', view !== 'login');
       $('app').classList.toggle('hidden', view !== 'app');
       $('tabbar').classList.toggle('hidden', view !== 'app');
-      $('logout').classList.toggle('hidden', !signedIn);
     }
 
     async function start() {
@@ -146,35 +130,24 @@
         $('loginErr').textContent = 'צריך קודם להדביק את פרטי Supabase בקובץ config.js';
         return show('login');
       }
-      const user = await currentUser();
-      if (!user) return show('login');
-      let ok = false;
-      try { ok = await claimAdmin(); } catch {}
-      if (!ok) {
-        $('loginErr').textContent = `החשבון ${user.email} אינו מוגדר כמנהל.`;
-        return show('login', true);
+      const key = managerKey();
+      let name = null;
+      if (key) {
+        try { name = await managerName(key); } catch {}
       }
-      $('who').textContent = user.user_metadata?.full_name || user.email;
+      if (!name) {
+        if (key) $('loginErr').textContent = 'הקישור כבר לא בתוקף. בקשו קישור חדש.';
+        return show('login');
+      }
+      useKey(key);
+      const first = name.split(' ')[0];
+      $('hello').textContent = `שלום ${first} 👋`;
+      $('who').textContent = `ברמנים סורין · יום ${DAYS[workDate().getDay()]}`;
+      document.title = `${first} | ברמנים סורין`;
       $('repDate').value = fmt(workDate());
       show('app');
       await loadTasks();
-      loadAdmins();
     }
-
-    $('loginForm').onsubmit = async (e) => {
-      e.preventDefault();
-      if (!configured) return;
-      $('loginErr').textContent = '';
-      const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pass').value });
-      if (error) return ($('loginErr').textContent = 'אימייל או סיסמה שגויים');
-      $('pass').value = '';
-      start();
-    };
-    $('logout').onclick = async () => {
-      await sb.auth.signOut();
-      $('loginErr').textContent = '';
-      start();
-    };
 
     // ---- לשוניות ----
     document.querySelectorAll('#tabbar button').forEach((b) => {
@@ -293,11 +266,57 @@
       title.placeholder = 'לדוגמה: ניקוי משטחי הבר';
       sh.append(title);
 
-      label('הוראות לעובד (מופיעות כשהוא לוחץ על המשימה)');
+      label('הסבר מפורט לעובד (מופיע כשלוחצים על המשימה)');
       const details = document.createElement('textarea');
       details.value = d.details || '';
-      details.placeholder = 'איך עושים את זה, איפה נמצא הציוד, למה לשים לב…';
+      details.placeholder = 'איך עושים את זה שלב אחר שלב, איפה נמצא הציוד, למה לשים לב…';
+      details.style.minHeight = '170px';
       sh.append(details);
+
+      label('תמונת דוגמה: ככה זה צריך להיראות');
+      const refs = document.createElement('div');
+      refs.className = 'edit-refs';
+      const paintRefs = () => {
+        refs.innerHTML = '';
+        for (const r of d.refs) {
+          const wrap = document.createElement('div');
+          wrap.className = 'ref';
+          const img = document.createElement('img');
+          img.src = refUrl(r);
+          img.alt = 'דוגמה';
+          const x = document.createElement('button');
+          x.className = 'x';
+          x.textContent = '✕';
+          x.setAttribute('aria-label', 'הסרת תמונה');
+          x.onclick = () => { d.refs = d.refs.filter((y) => y !== r); paintRefs(); };
+          wrap.append(img, x);
+          refs.append(wrap);
+        }
+        const addBtn = document.createElement('button');
+        addBtn.className = 'add';
+        addBtn.textContent = '＋';
+        addBtn.setAttribute('aria-label', 'הוספת תמונה');
+        addBtn.onclick = () => {
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = 'image/*';
+          inp.onchange = async () => {
+            const f = inp.files[0];
+            if (!f) return;
+            addBtn.textContent = '…';
+            try {
+              d.refs.push(await uploadPhoto(`refs/${rand()}-${rand()}.jpg`, await shrink(f)));
+            } catch {
+              toast('ההעלאה נכשלה');
+            }
+            paintRefs();
+          };
+          inp.click();
+        };
+        refs.append(addBtn);
+      };
+      paintRefs();
+      sh.append(refs);
 
       label('באילו ימים');
       const days = document.createElement('div');
@@ -352,50 +371,6 @@
       sw.append(swBtn);
       sh.append(sw);
 
-      label('תמונות דוגמה: איך זה צריך להיראות');
-      const refs = document.createElement('div');
-      refs.className = 'edit-refs';
-      const paintRefs = () => {
-        refs.innerHTML = '';
-        for (const r of d.refs) {
-          const wrap = document.createElement('div');
-          wrap.className = 'ref';
-          const img = document.createElement('img');
-          img.src = refUrl(r);
-          img.alt = 'דוגמה';
-          const x = document.createElement('button');
-          x.className = 'x';
-          x.textContent = '✕';
-          x.setAttribute('aria-label', 'הסרת תמונה');
-          x.onclick = () => { d.refs = d.refs.filter((y) => y !== r); paintRefs(); };
-          wrap.append(img, x);
-          refs.append(wrap);
-        }
-        const addBtn = document.createElement('button');
-        addBtn.className = 'add';
-        addBtn.textContent = '＋';
-        addBtn.setAttribute('aria-label', 'הוספת תמונה');
-        addBtn.onclick = () => {
-          const inp = document.createElement('input');
-          inp.type = 'file';
-          inp.accept = 'image/*';
-          inp.onchange = async () => {
-            const f = inp.files[0];
-            if (!f) return;
-            addBtn.textContent = '…';
-            try {
-              d.refs.push(await uploadPhoto(`refs/${rand()}-${rand()}.jpg`, await shrink(f)));
-            } catch {
-              toast('ההעלאה נכשלה');
-            }
-            paintRefs();
-          };
-          inp.click();
-        };
-        refs.append(addBtn);
-      };
-      paintRefs();
-      sh.append(refs);
 
       const err = document.createElement('div');
       err.className = 'err';
@@ -483,40 +458,58 @@
     $('repDate').onchange = loadReport;
     seg('repShift', () => repShift, (s) => { repShift = s; loadReport(); });
 
+    // הדוח מחולק לפי בר: קודם בר פנים, אחר כך בר חוץ, ובסוף משימות משותפות
     async function loadReport() {
       const date = $('repDate').value;
       const rep = await day(date, repShift);
       const d = parse(date);
       const n = rep.filter((t) => t.done).length;
-      $('repTitle').textContent = `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} · ${n}/${rep.length} בוצעו`;
+      $('repTitle').textContent = `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} · ${SHIFTS[repShift]}`;
+      $('repSum').textContent = rep.length ? `${n} מתוך ${rep.length} משימות בוצעו` : '';
       const box = $('report');
-      box.innerHTML = rep.length ? '' : '<div class="empty">אין משימות למשמרת הזו</div>';
-      for (const t of rep) {
-        const row = document.createElement('div');
-        row.className = 'rep';
-        const st = document.createElement('div');
-        st.className = 'st' + (t.done ? ' ok' : '');
-        st.textContent = t.done ? '✓' : '';
-        const body = document.createElement('div');
-        body.className = 'body';
-        const title = document.createElement('div');
-        title.style.fontWeight = '500';
-        title.textContent = t.title;
-        const meta = document.createElement('div');
-        meta.className = 'sub';
-        meta.style.fontSize = '13.5px';
-        const where = t.station && t.station !== 'both' ? ` · ${STATIONS[t.station]}` : '';
-        meta.textContent = (t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע') + where;
-        body.append(title, meta);
-        row.append(st, body);
-        if (t.done && t.done.photo_path) {
-          const img = document.createElement('img');
-          img.src = photoUrl(t.done.photo_path);
-          img.alt = 'צילום אימות';
-          img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
-          row.append(img);
+      box.innerHTML = rep.length ? '' : '<div class="card empty">אין משימות למשמרת הזו</div>';
+      const groups = [
+        ['inside', '🏠 בר פנים'],
+        ['outside', '🌿 בר חוץ'],
+        ['both', '🤝 משותף לשני הברים'],
+      ];
+      for (const [st, name] of groups) {
+        const list = rep.filter((t) => (t.station || 'both') === st);
+        if (!list.length) continue;
+        const card = document.createElement('div');
+        card.className = 'card';
+        const head = document.createElement('div');
+        head.className = 'group-head';
+        const done = list.filter((t) => t.done).length;
+        head.innerHTML = `<span>${name}</span><span class="count ${done === list.length ? 'full' : ''}">${done}/${list.length}</span>`;
+        card.append(head);
+        for (const t of list) {
+          const row = document.createElement('div');
+          row.className = 'rep';
+          const stEl = document.createElement('div');
+          stEl.className = 'st' + (t.done ? ' ok' : '');
+          stEl.textContent = t.done ? '✓' : '';
+          const body = document.createElement('div');
+          body.className = 'body';
+          const title = document.createElement('div');
+          title.style.fontWeight = '500';
+          title.textContent = t.title;
+          const meta = document.createElement('div');
+          meta.className = 'sub';
+          meta.style.fontSize = '13.5px';
+          meta.textContent = t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
+          body.append(title, meta);
+          row.append(stEl, body);
+          if (t.done && t.done.photo_path) {
+            const img = document.createElement('img');
+            img.src = photoUrl(t.done.photo_path);
+            img.alt = 'צילום אימות';
+            img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
+            row.append(img);
+          }
+          card.append(row);
         }
-        box.append(row);
+        box.append(card);
       }
     }
     $('lightbox').onclick = () => $('lightbox').classList.add('hidden');
@@ -539,49 +532,7 @@
       }
     };
 
-    // ---- מנהלים ----
-    async function loadAdmins() {
-      const box = $('adminList');
-      box.innerHTML = '';
-      const me = (await currentUser())?.email;
-      for (const a of await listAdmins()) {
-        const row = document.createElement('div');
-        row.className = 'mrow';
-        const body = document.createElement('div');
-        body.className = 'body';
-        body.style.direction = 'ltr';
-        body.style.textAlign = 'right';
-        body.textContent = a.email + (a.email === me ? ' (את/ה)' : '');
-        row.append(body);
-        if (a.email !== me) {
-          const del = document.createElement('button');
-          del.className = 'icon-btn';
-          del.textContent = '✕';
-          del.onclick = async () => {
-            if (!del.classList.contains('sure')) { del.classList.add('sure'); return setTimeout(() => del.classList.remove('sure'), 2500); }
-            await removeAdmin(a.email);
-            loadAdmins();
-          };
-          row.append(del);
-        }
-        box.append(row);
-      }
-    }
-    $('adminForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const email = $('adminEmail').value.trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return ($('adminErr').textContent = 'כתובת לא תקינה');
-      try {
-        await addAdmin(email);
-        $('adminEmail').value = '';
-        $('adminErr').textContent = '';
-        loadAdmins();
-      } catch {
-        $('adminErr').textContent = 'ההוספה נכשלה';
-      }
-    };
-
-    if (configured) sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') start(); });
+    window.addEventListener('hashchange', start);
     start();
   </script>
 </body>

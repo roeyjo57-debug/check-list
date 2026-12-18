@@ -1,6 +1,6 @@
 // שכבת הנתונים המשותפת לדף העובד ולדף המנהל.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=5';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=6';
 
 export const configured = !SUPABASE_URL.startsWith('PASTE');
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -87,23 +87,24 @@ export async function uncomplete(completion) {
   check(await sb.from('completions').delete().eq('id', completion.id));
 }
 
-// ---- מנהל ----
-export async function signInGoogle() {
-  const redirectTo = location.href.split('#')[0].split('?')[0];
-  check(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } }));
-}
-export async function currentUser() {
-  const { data } = await sb.auth.getSession();
-  return data.session ? data.session.user : null;
-}
-// נכנס ראשון? נרשם כמנהל. אחרת בודק אם הוא ברשימה
-export const claimAdmin = async () => Boolean(check(await sb.rpc('claim_admin')));
-export const listAdmins = async () => check(await sb.from('admins').select('*'));
-export const addAdmin = async (email) => check(await sb.from('admins').insert({ email: email.trim().toLowerCase() }));
-export const removeAdmin = async (email) => check(await sb.from('admins').delete().eq('email', email));
-
+// ---- מנהלת ----
 export const listTasks = async () =>
   check(await sb.from('tasks').select('*')).sort(byOrder);
-export const addTask = async (t) => check(await sb.from('tasks').insert(t).select().single());
-export const updateTask = async (id, patch) => check(await sb.from('tasks').update(patch).eq('id', id).select().single());
-export const deleteTask = async (id) => check(await sb.from('tasks').delete().eq('id', id));
+// ---- מנהלת: כניסה בקישור סודי (#key=...) ----
+// המפתח נשמר במכשיר, כך שאחרי הכניסה הראשונה מהקישור אפשר לפתוח את הדף גם בלי הקישור
+export function managerKey() {
+  const m = /key=([a-f0-9]{32,})/i.exec(location.hash);
+  if (m) {
+    localStorage.setItem('managerKey', m[1]);
+    history.replaceState(null, '', location.pathname); // מסתירים את המפתח מהכתובת
+  }
+  return localStorage.getItem('managerKey');
+}
+export const forgetManager = () => localStorage.removeItem('managerKey');
+export const managerName = async (key) => check(await sb.rpc('manager_name', { p_key: key }));
+
+let KEY = null;
+export const useKey = (k) => (KEY = k);
+export const addTask = async (t) => check(await sb.rpc('manager_save_task', { p_key: KEY, p_id: null, p_task: t }));
+export const updateTask = async (id, patch) => check(await sb.rpc('manager_save_task', { p_key: KEY, p_id: id, p_task: patch }));
+export const deleteTask = async (id) => check(await sb.rpc('manager_delete_task', { p_key: KEY, p_id: id }));
