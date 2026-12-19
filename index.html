@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="wrap">
@@ -75,12 +75,12 @@
   </div>
 
   <input id="camera" type="file" accept="image/*" capture="environment" class="hidden">
-  <div id="lightbox" class="lightbox hidden"><img alt=""></div>
+  <div id="lightbox" class="lightbox hidden" style="z-index:40"><img alt=""></div>
 
   <script type="module">
     import {
       configured, DAYS, SHIFTS, STATIONS, shiftNow, workDate, fmt, time, day, complete, uncomplete, photoUrl, refUrl, shrink,
-    } from './db.js';
+    } from './db.js?v=6';
 
     const $ = (id) => document.getElementById(id);
     const d = workDate();
@@ -166,47 +166,34 @@
       for (const t of tasks) {
         const el = document.createElement('div');
         el.className = 'card task' + (t.done ? ' done' : '');
-        el.onclick = (e) => { if (!t.done && !['A', 'IMG'].includes(e.target.tagName)) tap(t); };
+        el.onclick = () => openTask(t);
 
+        // לחיצה על העיגול מסמנת מהר; לחיצה על המשימה פותחת הוראות
         const check = document.createElement('button');
         check.className = 'check';
         check.textContent = t.done ? '✓' : '';
         check.setAttribute('aria-label', t.title);
+        check.onclick = (e) => { e.stopPropagation(); if (!t.done) tap(t); };
 
         const body = document.createElement('div');
         body.className = 'body';
         const title = document.createElement('div');
         title.className = 'title';
         title.textContent = t.title;
+        body.append(title);
         const meta = document.createElement('div');
-        meta.className = 'meta';
+        meta.className = 'badges';
         if (t.done) {
-          meta.textContent = `${t.done.by_name} · ${time(t.done.done_at)} · `;
-          const undo = document.createElement('a');
-          undo.href = '#';
-          undo.textContent = 'ביטול';
-          undo.onclick = (e) => { e.preventDefault(); undoTask(t); };
-          meta.append(undo);
-        } else if (t.photo) {
-          meta.innerHTML = '<span class="tag">📷 צריך לצלם</span>';
+          const b = document.createElement('span');
+          b.className = 'badge';
+          b.textContent = `${t.done.by_name} · ${time(t.done.done_at)}`;
+          meta.append(b);
+        } else {
+          if (t.details) meta.insertAdjacentHTML('beforeend', '<span class="badge">📝 הוראות</span>');
+          if (t.refs && t.refs.length) meta.insertAdjacentHTML('beforeend', '<span class="badge">🖼️ דוגמה</span>');
+          if (t.photo) meta.insertAdjacentHTML('beforeend', '<span class="badge hot">📷 צריך לצלם</span>');
         }
-        body.append(title, meta);
-        // תמונות דוגמה: איך זה צריך להיראות
-        if (!t.done && t.refs && t.refs.length) {
-          const refs = document.createElement('div');
-          refs.className = 'refs';
-          for (const r of t.refs) {
-            const img = document.createElement('img');
-            img.src = refUrl(r);
-            img.alt = 'דוגמה';
-            img.onclick = () => zoom(img.src);
-            refs.append(img);
-          }
-          const lbl = document.createElement('span');
-          lbl.textContent = 'ככה זה צריך להיראות';
-          refs.append(lbl);
-          body.append(refs);
-        }
+        if (meta.children.length) body.append(meta);
         el.append(check, body);
 
         if (t.done && t.done.photo_path) {
@@ -214,12 +201,15 @@
           img.className = 'thumb';
           img.src = photoUrl(t.done.photo_path);
           img.alt = '';
-          img.onclick = () => zoom(img.src);
           el.append(img);
+        } else {
+          const chev = document.createElement('span');
+          chev.className = 'chev';
+          chev.textContent = '‹';
+          el.append(chev);
         }
         list.append(el);
       }
-
       const n = tasks.filter((t) => t.done).length;
       const pct = tasks.length ? Math.round((100 * n) / tasks.length) : 0;
       $('ring').style.strokeDashoffset = 169.6 * (1 - pct / 100);
@@ -255,6 +245,82 @@
         $('err').textContent = 'לא הצלחנו לקרוא את התמונה. נסו שוב.';
       }
     };
+
+    // חלון הוראות למשימה
+    function openTask(t) {
+      const bg = document.createElement('div');
+      bg.className = 'sheet-bg';
+      const sh = document.createElement('div');
+      sh.className = 'sheet';
+      bg.append(sh);
+      const close = () => bg.remove();
+      bg.onclick = (e) => { if (e.target === bg) close(); };
+
+      sh.innerHTML = '<div class="grip"></div>';
+      const h = document.createElement('h3');
+      h.textContent = t.title;
+      sh.append(h);
+      if (t.details) {
+        const d = document.createElement('div');
+        d.className = 'details';
+        d.textContent = t.details;
+        sh.append(d);
+      }
+      if (t.refs && t.refs.length) {
+        const l = document.createElement('div');
+        l.className = 'label';
+        l.textContent = 'ככה זה צריך להיראות';
+        const g = document.createElement('div');
+        g.className = 'gallery';
+        for (const r of t.refs) {
+          const img = document.createElement('img');
+          img.src = refUrl(r);
+          img.alt = 'דוגמה';
+          img.onclick = () => zoom(img.src);
+          g.append(img);
+        }
+        sh.append(l, g);
+      }
+      if (t.done && t.done.photo_path) {
+        const l = document.createElement('div');
+        l.className = 'label';
+        l.textContent = 'התמונה שצולמה';
+        const g = document.createElement('div');
+        g.className = 'gallery';
+        const img = document.createElement('img');
+        img.src = photoUrl(t.done.photo_path);
+        img.onclick = () => zoom(img.src);
+        g.append(img);
+        sh.append(l, g);
+      }
+
+      const act = document.createElement('div');
+      act.className = 'actions';
+      if (t.done) {
+        const info = document.createElement('div');
+        info.className = 'sub';
+        info.style.textAlign = 'center';
+        info.textContent = `✓ בוצע ע"י ${t.done.by_name} ב-${time(t.done.done_at)}`;
+        const undo = document.createElement('button');
+        undo.className = 'soft block';
+        undo.textContent = 'ביטול הסימון';
+        undo.onclick = () => { close(); undoTask(t); };
+        act.append(info, undo);
+      } else {
+        const go = document.createElement('button');
+        go.className = 'block';
+        go.textContent = t.photo ? '📷 לצלם ולסיים' : '✓ סיימתי';
+        go.onclick = () => { close(); tap(t); };
+        act.append(go);
+      }
+      const back = document.createElement('button');
+      back.className = 'ghost block';
+      back.textContent = 'סגירה';
+      back.onclick = close;
+      act.append(back);
+      sh.append(act);
+      document.body.append(bg);
+    }
 
     function zoom(src) {
       $('lightbox').querySelector('img').src = src;
