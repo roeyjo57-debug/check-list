@@ -1,6 +1,6 @@
 // שכבת הנתונים המשותפת לדף העובד ולדף המנהל.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=6';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=7';
 
 export const configured = !SUPABASE_URL.startsWith('PASTE');
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -91,13 +91,11 @@ export async function uncomplete(completion) {
 export const listTasks = async () =>
   check(await sb.from('tasks').select('*')).sort(byOrder);
 // ---- מנהלת: כניסה בקישור סודי (#key=...) ----
-// המפתח נשמר במכשיר, כך שאחרי הכניסה הראשונה מהקישור אפשר לפתוח את הדף גם בלי הקישור
+// המפתח נשמר במכשיר, כך שאחרי הכניסה הראשונה מהקישור אפשר לפתוח את הדף גם בלי הקישור.
+// הכתובת לא משתנה, כדי שאם מעתיקים אותה מהדפדפן היא עדיין תכלול את המפתח.
 export function managerKey() {
   const m = /key=([a-f0-9]{32,})/i.exec(location.hash);
-  if (m) {
-    localStorage.setItem('managerKey', m[1]);
-    history.replaceState(null, '', location.pathname); // מסתירים את המפתח מהכתובת
-  }
+  if (m) localStorage.setItem('managerKey', m[1]);
   return localStorage.getItem('managerKey');
 }
 export const forgetManager = () => localStorage.removeItem('managerKey');
