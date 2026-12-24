@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <div class="wrap">
@@ -79,8 +79,8 @@
 
   <script type="module">
     import {
-      configured, DAYS, SHIFTS, STATIONS, shiftNow, workDate, fmt, time, day, complete, uncomplete, photoUrl, refUrl, shrink,
-    } from './db.js?v=7';
+      configured, DAYS, SHIFTS, STATIONS, shiftNow, workDate, fmt, time, day, complete, uncomplete, photoUrl, refUrl, shrink, isSpecial,
+    } from './db.js?v=8';
 
     const $ = (id) => document.getElementById(id);
     const d = workDate();
@@ -163,9 +163,19 @@
       if (!tasks.length) {
         list.innerHTML = `<div class="card empty">אין משימות ${SHIFTS[shift]} להיום 🎉</div>`;
       }
+      let section = null;
       for (const t of tasks) {
+        // כותרת לכל קבוצה: קודם "משימה יומית", אחר כך המשימות הקבועות
+        const kind = isSpecial(t) ? 'special' : 'routine';
+        if (kind !== section) {
+          section = kind;
+          const h = document.createElement('div');
+          h.className = 'section-title' + (kind === 'special' ? ' special' : '');
+          h.textContent = kind === 'special' ? '⭐ משימה יומית' : '📋 משימות קבועות';
+          list.append(h);
+        }
         const el = document.createElement('div');
-        el.className = 'card task' + (t.done ? ' done' : '');
+        el.className = 'card task' + (t.done ? ' done' : '') + (kind === 'special' ? ' special' : '');
         el.onclick = () => openTask(t);
 
         // לחיצה על העיגול מסמנת מהר; לחיצה על המשימה פותחת הוראות

@@ -1,6 +1,6 @@
 // שכבת הנתונים המשותפת לדף העובד ולדף המנהל.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=7';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=8';
 
 export const configured = !SUPABASE_URL.startsWith('PASTE');
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -28,9 +28,10 @@ function check({ data, error }) {
   return data;
 }
 
-// סדר תצוגה: משימות של כל יום קודם, אחר כך השבועיות, ובתוך כל קבוצה לפי סדר ההוספה
-const isDaily = (t) => (t.days || []).length === 7;
-export const byOrder = (a, b) => isDaily(b) - isDaily(a) || a.created_at.localeCompare(b.created_at);
+// "משימה יומית" = משימה מיוחדת שמופיעה רק בחלק מימי השבוע (לא כל יום).
+// היא מוצגת ראשונה ומודגשת; אחריה המשימות הקבועות של כל יום. בתוך כל קבוצה לפי סדר ההוספה.
+export const isSpecial = (t) => !t.date ? (t.days || []).length < 7 : true;
+export const byOrder = (a, b) => isSpecial(b) - isSpecial(a) || a.created_at.localeCompare(b.created_at);
 
 // משימות של תאריך מסוים (ואופציונלית משמרת ובר), כל אחת עם הסימון שלה (אם יש)
 export async function day(date, shift, station) {

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <div class="wrap">
@@ -98,9 +98,9 @@
   <script type="module">
     import {
       configured, sb, DAYS, SHIFTS, shiftNow, workDate, fmt, parse, time, day, photoUrl,
-      STATIONS, refUrl, shrink, uploadPhoto, rand, byOrder,
+      STATIONS, refUrl, shrink, uploadPhoto, rand, byOrder, isSpecial,
       listTasks, addTask, updateTask, deleteTask, managerKey, managerName, useKey,
-    } from './db.js?v=7';
+    } from './db.js?v=8';
 
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
     const $ = (id) => document.getElementById(id);
@@ -207,9 +207,18 @@
         .filter((t) => !viewSt || (t.station || 'both') === 'both' || t.station === viewSt)
         .sort(byOrder);
       box.innerHTML = list.length ? '' : '<div class="empty" style="padding:12px 0">אין משימות. לוחצים על "משימה חדשה" 👇</div>';
+      let section = null;
       for (const t of list) {
+        const kind = isSpecial(t) ? 'special' : 'routine';
+        if (kind !== section) {
+          section = kind;
+          const h = document.createElement('div');
+          h.className = 'section-title' + (kind === 'special' ? ' special' : '');
+          h.textContent = kind === 'special' ? '⭐ משימה יומית' : '📋 משימות קבועות (כל יום)';
+          box.append(h);
+        }
         const row = document.createElement('div');
-        row.className = 'mrow';
+        row.className = 'mrow' + (kind === 'special' ? ' special' : '');
         row.style.cursor = 'pointer';
         row.onclick = () => editTask(t);
         const body = document.createElement('div');
@@ -492,15 +501,15 @@
         card.append(head);
         for (const t of list) {
           const row = document.createElement('div');
-          row.className = 'rep';
+          row.className = 'rep' + (isSpecial(t) ? ' special' : '');
           const stEl = document.createElement('div');
           stEl.className = 'st' + (t.done ? ' ok' : '');
           stEl.textContent = t.done ? '✓' : '';
           const body = document.createElement('div');
           body.className = 'body';
           const title = document.createElement('div');
-          title.style.fontWeight = '500';
-          title.textContent = t.title;
+          title.style.fontWeight = isSpecial(t) ? '600' : '500';
+          title.textContent = (isSpecial(t) ? '⭐ משימה יומית: ' : '') + t.title;
           const meta = document.createElement('div');
           meta.className = 'sub';
           meta.style.fontSize = '13.5px';
