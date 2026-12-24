@@ -1,6 +1,6 @@
 // שכבת הנתונים המשותפת לדף העובד ולדף המנהל.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=8';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=10';
 
 export const configured = !SUPABASE_URL.startsWith('PASTE');
 export const sb = configured ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -31,6 +31,8 @@ function check({ data, error }) {
 // "משימה יומית" = משימה מיוחדת שמופיעה רק בחלק מימי השבוע (לא כל יום).
 // היא מוצגת ראשונה ומודגשת; אחריה המשימות הקבועות של כל יום. בתוך כל קבוצה לפי סדר ההוספה.
 export const isSpecial = (t) => !t.date ? (t.days || []).length < 7 : true;
+// צילום חובה: אם המנהלת סימנה, ותמיד במשימה יומית (כלל קבוע, נאכף גם במסד הנתונים)
+export const needsPhoto = (t) => Boolean(t.photo) || isSpecial(t);
 export const byOrder = (a, b) => isSpecial(b) - isSpecial(a) || a.created_at.localeCompare(b.created_at);
 
 // משימות של תאריך מסוים (ואופציונלית משמרת ובר), כל אחת עם הסימון שלה (אם יש)
@@ -79,9 +81,17 @@ export function shrink(file, max = 1280) {
 export async function complete(date, task, by, photoBlob) {
   let photo_path = null;
   if (photoBlob) photo_path = await uploadPhoto(`${date}/${task.id}-${rand()}.jpg`, photoBlob);
-  return check(
-    await sb.from('completions').insert({ date, task_id: task.id, by_name: by, photo_path }).select().single()
-  );
+  const { data, error } = await sb.from('completions').insert({ date, task_id: task.id, by_name: by, photo_path }).select().single();
+  if (error) {
+    // מישהו אחר כבר סימן את המשימה הזו באותו יום
+    if (error.code === '23505') {
+      const err = new Error('already done');
+      err.alreadyDone = true;
+      throw err;
+    }
+    throw error;
+  }
+  return data;
 }
 
 export async function uncomplete(completion) {
@@ -89,8 +99,9 @@ export async function uncomplete(completion) {
 }
 
 // ---- מנהלת ----
+// משימות שנמחקו (active = false) לא מופיעות בעריכה, אבל נשארות בדוח של ימים קודמים
 export const listTasks = async () =>
-  check(await sb.from('tasks').select('*')).sort(byOrder);
+  check(await sb.from('tasks').select('*')).filter((t) => t.active !== false).sort(byOrder);
 // ---- מנהלת: כניסה בקישור סודי (#key=...) ----
 // המפתח נשמר במכשיר, כך שאחרי הכניסה הראשונה מהקישור אפשר לפתוח את הדף גם בלי הקישור.
 // הכתובת לא משתנה, כדי שאם מעתיקים אותה מהדפדפן היא עדיין תכלול את המפתח.
@@ -105,5 +116,6 @@ export const managerName = async (key) => check(await sb.rpc('manager_name', { p
 let KEY = null;
 export const useKey = (k) => (KEY = k);
 export const addTask = async (t) => check(await sb.rpc('manager_save_task', { p_key: KEY, p_id: null, p_task: t }));
+export const rejectCompletion = async (id) => check(await sb.rpc('manager_reject_completion', { p_key: KEY, p_id: id }));
 export const updateTask = async (id, patch) => check(await sb.rpc('manager_save_task', { p_key: KEY, p_id: id, p_task: patch }));
 export const deleteTask = async (id) => check(await sb.rpc('manager_delete_task', { p_key: KEY, p_id: id }));

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div class="wrap">
@@ -98,9 +98,9 @@
   <script type="module">
     import {
       configured, sb, DAYS, SHIFTS, shiftNow, workDate, fmt, parse, time, day, photoUrl,
-      STATIONS, refUrl, shrink, uploadPhoto, rand, byOrder, isSpecial,
-      listTasks, addTask, updateTask, deleteTask, managerKey, managerName, useKey,
-    } from './db.js?v=8';
+      STATIONS, refUrl, shrink, uploadPhoto, rand, byOrder, isSpecial, needsPhoto,
+      listTasks, addTask, updateTask, deleteTask, rejectCompletion, managerKey, managerName, useKey,
+    } from './db.js?v=10';
 
     const SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
     const $ = (id) => document.getElementById(id);
@@ -236,7 +236,7 @@
         };
         add(STATIONS[t.station || 'both'], t.station && t.station !== 'both');
         add(daysText(t.days));
-        if (t.photo) add('📷 צילום', true);
+        if (needsPhoto(t)) add('📷 צילום', true);
         if (t.details) add('📝 הוראות');
         if (t.refs && t.refs.length) add(`🖼️ ${t.refs.length}`);
         body.append(title, badges);
@@ -334,6 +334,7 @@
       paintRefs();
       sh.append(refs);
 
+      let paintSwitch = () => {};
       label('באילו ימים');
       const days = document.createElement('div');
       days.className = 'pick-days';
@@ -346,6 +347,7 @@
           b.onclick = () => {
             d.days = d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i].sort();
             paintDaysPick();
+            paintSwitch();
           };
           days.append(b);
         });
@@ -355,7 +357,7 @@
       allDays.className = 'ghost';
       allDays.style.padding = '6px 0';
       allDays.textContent = 'סימון / ניקוי כל הימים';
-      allDays.onclick = () => { d.days = d.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; paintDaysPick(); };
+      allDays.onclick = () => { d.days = d.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; paintDaysPick(); paintSwitch(); };
       sh.append(days, allDays);
 
       const segPick = (text, options, key) => {
@@ -379,13 +381,22 @@
 
       const sw = document.createElement('div');
       sw.className = 'switch-row';
-      sw.innerHTML = '<div><div style="font-weight:500">לדרוש צילום לאימות</div><div class="hint">העובד יצטרך לצלם כדי לסמן שסיים</div></div>';
+      sw.innerHTML = '<div><div style="font-weight:500">לדרוש צילום לאימות</div><div class="hint" id="swHint"></div></div>';
       const swBtn = document.createElement('button');
-      swBtn.className = 'switch' + (d.photo ? ' on' : '');
       swBtn.setAttribute('aria-label', 'לדרוש צילום');
-      swBtn.onclick = () => { d.photo = !d.photo; swBtn.classList.toggle('on', d.photo); };
+      // כלל קבוע: משימה יומית (לא כל יום) תמיד דורשת צילום
+      const special = () => d.days.length < 7;
+      paintSwitch = () => {
+        const locked = special();
+        swBtn.className = 'switch' + (d.photo || locked ? ' on' : '') + (locked ? ' locked' : '');
+        sw.querySelector('#swHint').textContent = locked
+          ? '⭐ משימה יומית תמיד דורשת צילום'
+          : 'העובד יצטרך לצלם כדי לסמן שסיים';
+      };
+      swBtn.onclick = () => { if (special()) return; d.photo = !d.photo; paintSwitch(); };
       sw.append(swBtn);
       sh.append(sw);
+      paintSwitch();
 
 
       const err = document.createElement('div');
@@ -398,7 +409,7 @@
       save.onclick = async () => {
         const patch = {
           title: title.value.trim(), details: details.value.trim(), days: d.days,
-          shift: d.shift, station: d.station, photo: d.photo, refs: d.refs,
+          shift: d.shift, station: d.station, photo: d.photo || d.days.length < 7, refs: d.refs,
         };
         if (!patch.title) return (err.textContent = 'צריך לתת שם למשימה');
         if (!patch.days.length) return (err.textContent = 'בחרו לפחות יום אחד');
@@ -513,7 +524,7 @@
           const meta = document.createElement('div');
           meta.className = 'sub';
           meta.style.fontSize = '13.5px';
-          meta.textContent = t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : t.photo ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
+          meta.textContent = t.done ? `${t.done.by_name} · ${time(t.done.done_at)}` : needsPhoto(t) ? 'טרם בוצע · דורש צילום' : 'טרם בוצע';
           body.append(title, meta);
           row.append(stEl, body);
           if (t.done && t.done.photo_path) {
@@ -522,6 +533,29 @@
             img.alt = 'צילום אימות';
             img.onclick = () => { $('lightbox').querySelector('img').src = img.src; $('lightbox').classList.remove('hidden'); };
             row.append(img);
+          }
+          if (t.done) {
+            // ביטול אישור: לחיצה ראשונה שואלת, לחיצה שנייה מבטלת
+            const undo = document.createElement('button');
+            undo.className = 'reject';
+            undo.textContent = 'ביטול אישור';
+            undo.onclick = async () => {
+              if (!undo.classList.contains('sure')) {
+                undo.classList.add('sure');
+                undo.textContent = 'לבטל? לחצי שוב';
+                setTimeout(() => { undo.classList.remove('sure'); undo.textContent = 'ביטול אישור'; }, 4000);
+                return;
+              }
+              undo.disabled = true;
+              try {
+                await rejectCompletion(t.done.id);
+                toast('האישור בוטל, המשימה חזרה לרשימה של העובדים');
+              } catch {
+                toast('לא הצלחנו לבטל, נסי שוב');
+              }
+              loadReport();
+            };
+            body.append(undo);
           }
           card.append(row);
         }
