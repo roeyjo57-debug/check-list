@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div class="wrap">
@@ -79,8 +79,8 @@
 
   <script type="module">
     import {
-      configured, DAYS, SHIFTS, STATIONS, shiftNow, workDate, fmt, time, day, complete, uncomplete, photoUrl, refUrl, shrink, isSpecial,
-    } from './db.js?v=8';
+      configured, DAYS, SHIFTS, STATIONS, shiftNow, workDate, fmt, time, day, complete, uncomplete, photoUrl, refUrl, shrink, isSpecial, needsPhoto,
+    } from './db.js?v=10';
 
     const $ = (id) => document.getElementById(id);
     const d = workDate();
@@ -201,7 +201,7 @@
         } else {
           if (t.details) meta.insertAdjacentHTML('beforeend', '<span class="badge">📝 הוראות</span>');
           if (t.refs && t.refs.length) meta.insertAdjacentHTML('beforeend', '<span class="badge">🖼️ דוגמה</span>');
-          if (t.photo) meta.insertAdjacentHTML('beforeend', '<span class="badge hot">📷 צריך לצלם</span>');
+          if (needsPhoto(t)) meta.insertAdjacentHTML('beforeend', '<span class="badge hot">📷 צריך לצלם</span>');
         }
         if (meta.children.length) body.append(meta);
         el.append(check, body);
@@ -237,7 +237,7 @@
 
     function tap(t) {
       if (busy) return;
-      if (t.photo) {
+      if (needsPhoto(t)) {
         pendingTask = t;
         $('camera').value = '';
         $('camera').click();
@@ -319,7 +319,7 @@
       } else {
         const go = document.createElement('button');
         go.className = 'block';
-        go.textContent = t.photo ? '📷 לצלם ולסיים' : '✓ סיימתי';
+        go.textContent = needsPhoto(t) ? '📷 לצלם ולסיים' : '✓ סיימתי';
         go.onclick = () => { close(); tap(t); };
         act.append(go);
       }
@@ -339,18 +339,23 @@
     $('lightbox').onclick = () => $('lightbox').classList.add('hidden');
 
     async function save(t, photo) {
+      let msg = '';
       busy = true;
       $('err').textContent = photo ? 'מעלה תמונה…' : '';
       try {
         t.done = await complete(DATE, t, localStorage.getItem('barName'), photo);
         $('err').textContent = '';
         render();
-      } catch {
-        $('err').textContent = 'השמירה נכשלה. בדקו חיבור ונסו שוב.';
+      } catch (e) {
+        msg = e && e.alreadyDone
+          ? 'מישהו אחר כבר סימן את המשימה הזו 👍'
+          : 'השמירה נכשלה. בדקו חיבור ונסו שוב.';
       } finally {
         busy = false;
       }
-      load();
+      await load();
+      // ההודעה מוצגת אחרי הרענון, כדי שהרענון לא ימחק אותה
+      if (msg) $('err').textContent = msg;
     }
 
     async function undoTask(t) {
@@ -364,7 +369,15 @@
     }
 
     // רענון אוטומטי כדי לראות מה עמיתים סימנו
-    setInterval(() => { if (!document.hidden && configured && station()) load(); }, 30000);
+    // כשמתחלף יום העבודה (8:00 בבוקר) או המשמרת, טוענים את הדף מחדש כדי לא להציג משימות של אתמול
+    const startShift = shiftNow();
+    const stale = () => fmt(workDate()) !== DATE || (shiftNow() !== startShift && !sessionStorage.getItem('shift:' + DATE));
+    setInterval(() => {
+      if (document.hidden) return;
+      if (stale()) return location.reload();
+      if (configured && station()) load();
+    }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && stale()) location.reload(); });
     start();
   </script>
 </body>

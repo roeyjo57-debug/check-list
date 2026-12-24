@@ -140,6 +140,11 @@ button:disabled { opacity: 0.5; }
 }
 .rep .st.ok { background: var(--ok); border-color: var(--ok); }
 .rep .body { flex: 1; min-width: 0; }
+.rep .reject {
+  margin-top: 6px; padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 13px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer;
+}
+.rep .reject.sure { border-color: #c0392b; color: #c0392b; font-weight: 600; }
 .rep img { width: 60px; height: 60px; object-fit: cover; border-radius: 14px; cursor: zoom-in; }
 .group-title { font-size: 14px; font-weight: 600; color: var(--muted); margin: 6px 0 8px; }
 
@@ -255,3 +260,4 @@ button:disabled { opacity: 0.5; }
 .mrow.special { background: #fff7f1; border-radius: 14px; padding: 12px; margin: 0 -8px 6px; border-top: 0; border: 2px solid var(--accent); }
 .mrow.special .title { font-weight: 600; }
 .rep.special { background: #fff7f1; border-radius: 14px; padding: 12px; margin: 4px -8px; border-top: 0; }
+.switch.locked { opacity: 0.6; }
